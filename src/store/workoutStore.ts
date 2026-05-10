@@ -1,14 +1,12 @@
 import { create } from "zustand";
+import { subscribeWithSelector } from "zustand/middleware";
 import {
   buildWorkout,
   MILITARY_QUOTES,
-  todayKey,
   type Difficulty,
   type Theme,
   type Exercise,
-  type WorkoutHistory,
 } from "@/lib/workout";
-import { loadHistory, loadSettings, saveHistory, saveSettings } from "@/lib/storage";
 import { playTransitionBeep, playWarningBeep } from "@/lib/audio";
 
 // ─── STATE SHAPE ──────────────────────────────────────────────────────────────
@@ -27,8 +25,7 @@ interface WorkoutState {
   started: boolean;
   completed: boolean;
 
-  // Stats
-  history: WorkoutHistory;
+  // Stats (session only — persisted via Supabase API from dashboard)
   totalCalories: number;
   quote: string;
 
@@ -41,128 +38,93 @@ interface WorkoutState {
   reset: () => void;
   tick: () => void;
   skip: () => void;
-  nextExercise: () => void;
+  nextExercise: (skipped?: boolean) => void;
 }
-
-// ─── HELPERS ─────────────────────────────────────────────────────────────────
 
 const randomQuote = () => MILITARY_QUOTES[Math.floor(Math.random() * MILITARY_QUOTES.length)];
 
-// ─── STORE ────────────────────────────────────────────────────────────────────
+const initialWorkout = buildWorkout("Intermediate");
 
-const savedSettings = loadSettings();
-const initialDifficulty: Difficulty = savedSettings.difficulty || "Intermediate";
-const initialWorkout = buildWorkout(initialDifficulty);
-
-export const useWorkoutStore = create<WorkoutState>((set, get) => ({
-  // Settings (hydrated from localStorage)
-  difficulty: initialDifficulty,
-  theme: savedSettings.theme || "dark",
-  soundOn: savedSettings.soundOn !== undefined ? savedSettings.soundOn : true,
-
-  // Workout state
+export const useWorkoutStore = create<WorkoutState>()(
+  subscribeWithSelector((set, get) => ({
+  difficulty: "Intermediate",
+  theme: "dark",
+  soundOn: true,
   workout: initialWorkout,
   exerciseIdx: 0,
   timeLeft: initialWorkout[0].duration,
   running: false,
   started: false,
   completed: false,
-
-  // Stats
-  history: loadHistory(),
   totalCalories: 0,
-  quote: randomQuote(),
-
-  // ─── SETTINGS ACTIONS ──────────────────────────────────────────────────────
+  quote: MILITARY_QUOTES[0],
 
   setDifficulty(d) {
     const w = buildWorkout(d);
     set({ difficulty: d, workout: w, exerciseIdx: 0, timeLeft: w[0].duration, running: false, started: false, completed: false, totalCalories: 0 });
-    saveSettings({ difficulty: d, theme: get().theme, soundOn: get().soundOn });
   },
 
   setTheme(t) {
     set({ theme: t });
-    saveSettings({ difficulty: get().difficulty, theme: t, soundOn: get().soundOn });
-    // Apply dark class to html element
-    if (typeof document !== "undefined") {
-      document.documentElement.classList.toggle("dark", t === "dark");
-    }
   },
 
   toggleSound() {
-    const soundOn = !get().soundOn;
-    set({ soundOn });
-    saveSettings({ difficulty: get().difficulty, theme: get().theme, soundOn });
+    set((s) => ({ soundOn: !s.soundOn }));
   },
 
-  // ─── WORKOUT ACTIONS ───────────────────────────────────────────────────────
-
   start() {
-    const { started, exerciseIdx, workout, timeLeft } = get();
+    const { exerciseIdx, workout, timeLeft } = get();
     set({ running: true, started: true, timeLeft: timeLeft || workout[exerciseIdx].duration });
   },
 
-  pause() {
-    set({ running: false });
-  },
+  pause() { set({ running: false }); },
 
   reset() {
     const { workout } = get();
-    set({
-      running: false, started: false, completed: false,
-      exerciseIdx: 0, timeLeft: workout[0].duration,
-      totalCalories: 0, quote: randomQuote(),
-    });
+    set({ running: false, started: false, completed: false, exerciseIdx: 0, timeLeft: workout[0].duration, totalCalories: 0, quote: randomQuote() });
   },
 
-  /** Called every second by the timer hook */
   tick() {
     const { timeLeft, running, soundOn } = get();
     if (!running) return;
-
-    // Last 3 seconds warning
-    if (timeLeft <= 4 && timeLeft > 1 && soundOn) {
-      playWarningBeep();
-    }
-
-    if (timeLeft <= 1) {
-      get().nextExercise();
-    } else {
-      set({ timeLeft: timeLeft - 1 });
-    }
+    if (timeLeft <= 4 && timeLeft > 1 && soundOn) playWarningBeep();
+    if (timeLeft <= 1) { get().nextExercise(); }
+    else { set({ timeLeft: timeLeft - 1 }); }
   },
 
-  skip() {
-    get().nextExercise();
-  },
+  skip() { get().nextExercise(true); },
 
-  nextExercise() {
-    const { exerciseIdx, workout, totalCalories, soundOn, difficulty } = get();
+  nextExercise(skipped = false) {
+    const { exerciseIdx, workout, totalCalories, timeLeft, soundOn } = get();
     const ex = workout[exerciseIdx];
-    const earnedCalories = totalCalories + ex.calories * ex.duration;
-
+    const timeSpent = skipped ? 0 : ex.duration - timeLeft;
+    const earned = totalCalories + ex.calories * timeSpent;
     if (soundOn) playTransitionBeep();
-
     const next = exerciseIdx + 1;
-
     if (next >= workout.length) {
-      // Workout complete!
-      const history = loadHistory();
-      history[todayKey()] = {
-        completed: true,
-        calories: Math.round(earnedCalories),
-        difficulty,
-      };
-      saveHistory(history);
-      set({ running: false, completed: true, history, totalCalories: earnedCalories });
+      console.log("Workout complete! Setting completed=true, saving...");
+      set({ running: false, completed: true, totalCalories: earned });
+
+      // Save directly from store — no React lifecycle dependency
+      const today = new Date().toISOString().split("T")[0];
+      fetch("/api/workouts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: today,
+          difficulty: get().difficulty,
+          calories: Math.round(earned),
+        }),
+      })
+        .then(async (res) => {
+          const body = await res.json();
+          console.log("Store save result:", res.status, JSON.stringify(body));
+        })
+        .catch((e) => console.error("Store save error:", e));
+
       return;
     }
-
-    set({
-      exerciseIdx: next,
-      timeLeft: workout[next].duration,
-      totalCalories: earnedCalories,
-    });
+    set({ exerciseIdx: next, timeLeft: workout[next].duration, totalCalories: earned });
   },
-}));
+  }))
+);

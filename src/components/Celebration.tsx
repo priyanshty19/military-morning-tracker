@@ -2,7 +2,6 @@
 
 import { motion } from "framer-motion";
 import { useWorkoutStore } from "@/store/workoutStore";
-import { todayKey } from "@/lib/workout";
 
 interface CelebrationProps {
   onReset: () => void;
@@ -12,9 +11,8 @@ interface CelebrationProps {
  * Full-screen celebration animation shown on workout completion.
  */
 export function Celebration({ onReset }: CelebrationProps) {
-  const history = useWorkoutStore((s) => s.history);
-  const todayData = history[todayKey()];
-  const totalWorkouts = Object.keys(history).length;
+  const totalCalories = useWorkoutStore((s) => s.totalCalories);
+  const totalExercises = useWorkoutStore((s) => s.workout.length);
 
   return (
     <motion.div
@@ -63,9 +61,9 @@ export function Celebration({ onReset }: CelebrationProps) {
           className="flex gap-8 justify-center mb-12"
         >
           {[
-            { label: "CALORIES", value: todayData?.calories ?? 0, color: "#8B0000" },
+            { label: "CALORIES", value: Math.round(totalCalories), color: "#8B0000" },
             { label: "MINUTES",  value: "~15",                    color: "#6B8E23" },
-            { label: "TOTAL",    value: totalWorkouts,             color: "#B8860B" },
+            { label: "EXERCISES", value: totalExercises,          color: "#B8860B" },
           ].map(({ label, value, color }) => (
             <div key={label} className="text-center">
               <div

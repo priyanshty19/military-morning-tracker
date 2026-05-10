@@ -119,9 +119,16 @@ export const MILITARY_QUOTES = [
 
 // ─── DATE HELPERS ─────────────────────────────────────────────────────────────
 
-export const todayKey = () => new Date().toISOString().split("T")[0];
+export const todayKey = (): string => {
+  try {
+    return new Date().toISOString().split("T")[0];
+  } catch {
+    return "";
+  }
+};
 
-export const getStreak = (history: WorkoutHistory): number => {
+export const getStreak = (history?: WorkoutHistory | null): number => {
+  if (!history || typeof history !== "object") return 0;
   let streak = 0;
   const d = new Date();
   while (true) {
