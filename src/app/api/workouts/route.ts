@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { date, difficulty, calories } = await req.json();
+  const { date, difficulty, calories, completion } = await req.json();
 
   if (!date || !difficulty || calories === undefined) {
     return NextResponse.json(
@@ -51,7 +51,14 @@ export async function POST(req: Request) {
 
   // Upsert by user_id + date — prevents duplicates if completed twice in a day
   const { error } = await supabase.from("workouts").upsert(
-    { user_id: userId, date, difficulty, calories, completed_at: new Date().toISOString() },
+    {
+      user_id: userId,
+      date,
+      difficulty,
+      calories,
+      completion: completion ?? 1.0,
+      completed_at: new Date().toISOString(),
+    },
     { onConflict: "user_id,date" }
   );
 

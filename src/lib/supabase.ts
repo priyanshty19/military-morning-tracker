@@ -35,5 +35,6 @@ export interface DbWorkout {
   date: string;         // YYYY-MM-DD
   difficulty: string;
   calories: number;
+  completion: number;   // 0.0–1.0: fraction of exercises not skipped (null for old rows → treat as 1)
   completed_at: string; // ISO timestamp
 }

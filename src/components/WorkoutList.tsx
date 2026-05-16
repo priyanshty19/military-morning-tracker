@@ -3,7 +3,7 @@
 import { useWorkoutStore } from "@/store/workoutStore";
 import { PHASE_COLORS } from "@/lib/workout";
 
-/** Collapsible full workout exercise list with live progress highlighting. */
+/** Collapsible full workout exercise list — Stitch table layout. */
 export function WorkoutList() {
   const workout = useWorkoutStore((s) => s.workout);
   const exerciseIdx = useWorkoutStore((s) => s.exerciseIdx);
@@ -11,22 +11,25 @@ export function WorkoutList() {
 
   const isDark = theme === "dark";
   const cardBorder = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.1)";
-  const textPrimary = isDark ? "#f5f5f0" : "#1a1a14";
-  const textMuted = isDark ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.35)";
 
   return (
     <details className="mb-6">
       <summary
-        className="text-xs font-mono tracking-widest cursor-pointer py-2 select-none"
-        style={{ color: "#6B8E23" }}
+        className="text-xs tracking-widest cursor-pointer py-2 select-none"
+        style={{ fontFamily: "'JetBrains Mono', monospace", color: "#add461" }}
       >
         ▸ FULL MISSION BRIEFING ({workout.length} exercises)
       </summary>
 
-      <div
-        className="mt-3 rounded overflow-hidden"
-        style={{ border: `1px solid ${cardBorder}` }}
-      >
+      <div className="mt-3 overflow-hidden" style={{ border: `1px solid ${cardBorder}`, borderRadius: 2 }}>
+        {/* Header row */}
+        <div className="flex items-center px-4 py-2" style={{ background: "#1c1b1b", borderBottom: `1px solid ${cardBorder}` }}>
+          <div className="w-7" />
+          <div className="flex-grow text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#8e9380" }}>EXERCISE OBJECTIVE</div>
+          <div className="w-16 text-right text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#8e9380" }}>DURATION</div>
+          <div className="w-20 text-right text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#8e9380" }}>EST. ENERGY</div>
+        </div>
+
         {workout.map((ex, i) => {
           const phaseColor = PHASE_COLORS[ex.phase];
           const isActive = i === exerciseIdx;
@@ -35,51 +38,52 @@ export function WorkoutList() {
           return (
             <div
               key={ex.id}
-              className="flex items-center justify-between px-3 py-2 text-sm transition-colors duration-300"
+              className="flex items-center px-4 py-3 transition-colors"
               style={{
                 background: isActive
-                  ? phaseColor.bg
+                  ? "rgba(255,255,255,0.08)"
                   : isDone
-                  ? isDark ? "rgba(107,142,35,0.05)" : "rgba(107,142,35,0.08)"
+                  ? "transparent"
                   : "transparent",
                 borderBottom: `1px solid ${cardBorder}`,
-                opacity: isDone ? 0.5 : 1,
+                borderLeft: isActive ? `4px solid ${phaseColor.accent}` : "4px solid transparent",
+                opacity: isDone ? 0.45 : 1,
               }}
             >
-              {/* Left: index + name */}
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-mono w-5 text-right" style={{ color: textMuted }}>
-                  {i + 1}
-                </span>
-                <span style={{ fontSize: 14 }}>
-                  {isDone ? "✓ " : isActive ? "→ " : ""}
-                </span>
+              {/* Status icon */}
+              <div className="w-7 flex items-center">
+                {isDone ? (
+                  <span className="material-symbols-outlined" style={{ fontSize: 16, color: "#add461", fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+                ) : isActive ? (
+                  <span className="material-symbols-outlined animate-pulse" style={{ fontSize: 16, color: phaseColor.accent }}>radio_button_checked</span>
+                ) : (
+                  <div className="w-4 h-4 border" style={{ borderColor: "#444939" }} />
+                )}
+              </div>
+
+              {/* Phase dot + name */}
+              <div className="flex-grow flex items-center gap-2">
+                <div className="w-2 h-2 shrink-0" style={{ background: phaseColor.accent, borderRadius: 0 }} />
                 <span
-                  className="font-bold"
+                  className="font-bold uppercase"
                   style={{
-                    color: isActive ? phaseColor.accent : textPrimary,
-                    fontFamily: "'Rajdhani', sans-serif",
+                    fontFamily: "'Oswald', sans-serif",
+                    fontSize: isActive ? 16 : 14,
+                    color: isActive ? phaseColor.accent : isDark ? "#e5e2e1" : "#1a1a14",
                   }}
                 >
                   {ex.name}
                 </span>
               </div>
 
-              {/* Right: phase + duration */}
-              <div className="flex items-center gap-2">
-                <span
-                  className="px-2 py-0.5 rounded-full text-xs font-mono font-bold tracking-wider"
-                  style={{
-                    background: phaseColor.bg,
-                    color: phaseColor.accent,
-                    border: `1px solid ${phaseColor.accent}40`,
-                  }}
-                >
-                  {ex.phase}
-                </span>
-                <span className="text-xs font-mono" style={{ color: textMuted }}>
-                  {ex.duration}s
-                </span>
+              {/* Duration */}
+              <div className="w-16 text-right text-xs" style={{ fontFamily: "'JetBrains Mono', monospace", color: isActive ? phaseColor.accent : "#8e9380" }}>
+                {String(Math.floor(ex.duration / 60)).padStart(2, "0")}:{String(ex.duration % 60).padStart(2, "0")}
+              </div>
+
+              {/* Calories */}
+              <div className="w-20 text-right text-xs" style={{ fontFamily: "'JetBrains Mono', monospace", color: isActive ? phaseColor.accent : "#8e9380" }}>
+                {ex.calories > 0 ? `${ex.calories} KCAL` : "—"}
               </div>
             </div>
           );

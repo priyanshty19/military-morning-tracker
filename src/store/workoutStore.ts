@@ -27,6 +27,7 @@ interface WorkoutState {
 
   // Stats (session only — persisted via Supabase API from dashboard)
   totalCalories: number;
+  skippedCount: number;
   quote: string;
 
   // Actions
@@ -57,6 +58,7 @@ export const useWorkoutStore = create<WorkoutState>()(
   started: false,
   completed: false,
   totalCalories: 0,
+  skippedCount: 0,
   quote: MILITARY_QUOTES[0],
 
   setDifficulty(d) {
@@ -81,7 +83,7 @@ export const useWorkoutStore = create<WorkoutState>()(
 
   reset() {
     const { workout } = get();
-    set({ running: false, started: false, completed: false, exerciseIdx: 0, timeLeft: workout[0].duration, totalCalories: 0, quote: randomQuote() });
+    set({ running: false, started: false, completed: false, exerciseIdx: 0, timeLeft: workout[0].duration, totalCalories: 0, skippedCount: 0, quote: randomQuote() });
   },
 
   tick() {
@@ -95,15 +97,17 @@ export const useWorkoutStore = create<WorkoutState>()(
   skip() { get().nextExercise(true); },
 
   nextExercise(skipped = false) {
-    const { exerciseIdx, workout, totalCalories, timeLeft, soundOn } = get();
+    const { exerciseIdx, workout, totalCalories, skippedCount, timeLeft, soundOn } = get();
     const ex = workout[exerciseIdx];
     const timeSpent = skipped ? 0 : ex.duration - timeLeft;
     const earned = totalCalories + ex.calories * timeSpent;
+    const newSkippedCount = skippedCount + (skipped ? 1 : 0);
     if (soundOn) playTransitionBeep();
     const next = exerciseIdx + 1;
     if (next >= workout.length) {
       console.log("Workout complete! Setting completed=true, saving...");
-      set({ running: false, completed: true, totalCalories: earned });
+      const completion = parseFloat(((workout.length - newSkippedCount) / workout.length).toFixed(2));
+      set({ running: false, completed: true, totalCalories: earned, skippedCount: newSkippedCount });
 
       // Save directly from store — no React lifecycle dependency
       const today = new Date().toISOString().split("T")[0];
@@ -114,6 +118,7 @@ export const useWorkoutStore = create<WorkoutState>()(
           date: today,
           difficulty: get().difficulty,
           calories: Math.round(earned),
+          completion,
         }),
       })
         .then(async (res) => {
@@ -124,7 +129,7 @@ export const useWorkoutStore = create<WorkoutState>()(
 
       return;
     }
-    set({ exerciseIdx: next, timeLeft: workout[next].duration, totalCalories: earned });
+    set({ exerciseIdx: next, timeLeft: workout[next].duration, totalCalories: earned, skippedCount: newSkippedCount });
   },
   }))
 );

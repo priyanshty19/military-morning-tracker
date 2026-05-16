@@ -21,6 +21,7 @@ create table if not exists public.workouts (
   date          date not null,          -- YYYY-MM-DD, used for heatmap
   difficulty    text not null,
   calories      integer not null default 0,
+  completion    real not null default 1.0,  -- 0.0–1.0: fraction of exercises not skipped
   completed_at  timestamptz default now()
 );
 

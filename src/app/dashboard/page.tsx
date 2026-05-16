@@ -13,24 +13,38 @@ import type { DbWorkout } from "@/lib/supabase";
 
 // ─── CALENDAR HEATMAP ────────────────────────────────────────────────────────
 
+function completionColor(pct: number): string {
+  // pct: 0.0–1.0 → rgba olive green, alpha from 0.15 (barely done) to 1.0 (fully done)
+  const alpha = (0.15 + pct * 0.85).toFixed(2);
+  return `rgba(173, 212, 97, ${alpha})`;
+}
+
 function CalendarHeatmap({ workouts }: { workouts: DbWorkout[] }) {
   const today = todayKey();
   const datesSet = new Set(workouts.map((w) => w.date));
   const calorieMap: Record<string, number> = {};
-  workouts.forEach((w) => { calorieMap[w.date] = w.calories; });
+  const completionMap: Record<string, number> = {};
+  workouts.forEach((w) => {
+    calorieMap[w.date] = w.calories;
+    completionMap[w.date] = w.completion ?? 1.0;
+  });
 
-  const days: { key: string; done: boolean; calories: number }[] = [];
+  const days: { key: string; done: boolean; calories: number; completion: number }[] = [];
   const now = new Date();
   for (let i = 41; i >= 0; i--) {
     const d = new Date(now);
     d.setDate(now.getDate() - i);
     const key = d.toISOString().split("T")[0];
-    days.push({ key, done: datesSet.has(key), calories: calorieMap[key] ?? 0 });
+    days.push({ key, done: datesSet.has(key), calories: calorieMap[key] ?? 0, completion: completionMap[key] ?? 1.0 });
   }
+
+  const firstDay = new Date(now);
+  firstDay.setDate(now.getDate() - 41);
+  const startOffset = firstDay.getDay(); // 0=Sun … 6=Sat
 
   return (
     <div>
-      <p className="text-xs font-mono tracking-widest mb-3" style={{ color: "#6B8E23" }}>
+      <p className="text-xs font-mono tracking-widest mb-3" style={{ color: "#add461" }}>
         ACTIVITY LOG — 6 WEEKS
       </p>
       <div className="grid gap-1 mb-1" style={{ gridTemplateColumns: "repeat(7, 1fr)" }}>
@@ -39,14 +53,17 @@ function CalendarHeatmap({ workouts }: { workouts: DbWorkout[] }) {
         ))}
       </div>
       <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(7, 1fr)" }}>
-        {days.map(({ key, done, calories }) => (
+        {Array.from({ length: startOffset }).map((_, i) => (
+          <div key={`empty-${i}`} className="aspect-square" />
+        ))}
+        {days.map(({ key, done, calories, completion }) => (
           <div key={key}
-            title={done ? `${key} — ${calories} kcal` : key}
+            title={done ? `${key} — ${Math.round(completion * 100)}% complete · ${calories} kcal` : key}
             className="rounded aspect-square cursor-default hover:opacity-80 transition-opacity"
             style={{
-              background: done ? "#6B8E23" : "rgba(255,255,255,0.05)",
+              background: done ? completionColor(completion) : "rgba(255,255,255,0.05)",
               opacity: done ? 1 : 0.5,
-              border: key === today ? "1.5px solid #6B8E23" : "1px solid transparent",
+              border: key === today ? "1.5px solid #add461" : "1px solid transparent",
             }}
           />
         ))}
@@ -185,7 +202,7 @@ export default function Dashboard() {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <div className="w-2 h-2 rounded-full transition-all duration-500"
-                style={{ background: running ? "#6B8E23" : started ? "#B8860B" : "rgba(255,255,255,0.2)", boxShadow: running ? "0 0 10px #6B8E23" : "none" }} />
+                style={{ background: running ? "#add461" : started ? "#B8860B" : "rgba(255,255,255,0.2)", boxShadow: running ? "0 0 10px #add461" : "none" }} />
               <span className="text-xs font-mono tracking-widest" style={{ color: textMuted }}>
                 {running ? "ACTIVE" : started ? "PAUSED" : "STANDBY"}
               </span>
@@ -221,7 +238,7 @@ export default function Dashboard() {
         {/* ── QUOTE ──────────────────────────────────────────────────── */}
         <motion.div key={quote} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
           className="mb-6 px-4 py-3 rounded"
-          style={{ background: card, border: `1px solid ${cardBorder}`, borderLeft: "3px solid #6B8E23" }}>
+          style={{ background: card, border: `1px solid ${cardBorder}`, borderLeft: "3px solid #add461" }}>
           <p className="text-sm font-mono italic" style={{ color: textMuted }}>"{quote}"</p>
         </motion.div>
 
@@ -232,9 +249,9 @@ export default function Dashboard() {
               onClick={() => !started && setDifficulty(d)}
               className="flex-1 py-2 rounded text-xs font-mono font-bold tracking-wider transition-all duration-200"
               style={{
-                background: difficulty === d ? "#6B8E23" : card,
+                background: difficulty === d ? "#add461" : card,
                 color: difficulty === d ? "#0a0a0a" : textMuted,
-                border: `1px solid ${difficulty === d ? "#6B8E23" : cardBorder}`,
+                border: `1px solid ${difficulty === d ? "#add461" : cardBorder}`,
                 opacity: started && difficulty !== d ? 0.4 : 1,
                 cursor: started ? "not-allowed" : "pointer",
               }}>
@@ -248,16 +265,20 @@ export default function Dashboard() {
           <motion.div key={exerciseIdx}
             initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2 }}
-            className="rounded-lg p-6 mb-4"
+            className="relative rounded-lg overflow-hidden pt-8 pb-6 px-6 mb-4"
             style={{ background: exercise.isRest ? (isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)") : phaseColor.bg, border: `1px solid ${phaseColor.accent}30` }}>
 
-            <div className="flex items-center justify-between mb-6">
-              <span className="px-3 py-1 rounded-full text-xs font-mono font-bold tracking-widest"
-                style={{ background: phaseColor.bg, color: phaseColor.accent, border: `1px solid ${phaseColor.accent}40` }}>
-                {exercise.phase}
+            {/* Phase badge — solid top strip */}
+            <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 py-1"
+              style={{ background: phaseColor.accent }}>
+              <span className="text-xs font-bold tracking-widest" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#0a0a0a" }}>
+                PHASE: {exercise.phase}
               </span>
-              <span className="text-xs font-mono" style={{ color: textMuted }}>{exerciseIdx + 1} / {workout.length}</span>
+              <span className="text-xs font-bold" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#0a0a0a" }}>
+                {exerciseIdx + 1} / {workout.length}
+              </span>
             </div>
+            <div className="mt-6" />
 
             <div className="flex items-center gap-6">
               <ProgressRing radius={68} stroke={6} progress={exercisePct}
@@ -295,7 +316,7 @@ export default function Dashboard() {
           </div>
           <div className="h-2 rounded-full overflow-hidden" style={{ background: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.08)" }}>
             <motion.div className="h-full rounded-full"
-              style={{ background: `linear-gradient(90deg, #6B8E23, ${phaseColor.accent})` }}
+              style={{ background: `linear-gradient(90deg, #add461, ${phaseColor.accent})` }}
               animate={{ width: `${overallPct}%` }} transition={{ duration: 0.5 }} />
           </div>
         </div>
@@ -307,7 +328,7 @@ export default function Dashboard() {
             start();
           }}
               className="flex-1 py-4 rounded font-black text-lg tracking-widest"
-              style={{ fontFamily: "'Oswald', sans-serif", background: "#6B8E23", color: "#0a0a0a" }}>
+              style={{ fontFamily: "'Oswald', sans-serif", background: "#add461", color: "#243600" }}>
               {started ? "▶ RESUME" : "▶ EXECUTE"}
             </motion.button>
           ) : (
@@ -317,10 +338,10 @@ export default function Dashboard() {
               ⏸ PAUSE
             </motion.button>
           )}
-          <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} onClick={skip}
-            className="px-5 py-4 rounded font-bold text-sm tracking-widest"
-            style={{ background: card, color: textMuted, border: `1px solid ${cardBorder}` }}>
-            SKIP →
+          <motion.button whileHover={{ opacity: 0.8 }} whileTap={{ scale: 0.97 }} onClick={skip}
+            className="flex items-center gap-1 px-3 py-4 text-sm tracking-widest transition-opacity"
+            style={{ fontFamily: "'JetBrains Mono', monospace", color: textMuted, background: "transparent", border: "none" }}>
+            SKIP <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_forward</span>
           </motion.button>
           <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} onClick={reset}
             className="px-5 py-4 rounded font-bold text-sm tracking-widest"
@@ -333,7 +354,7 @@ export default function Dashboard() {
         <div className="grid grid-cols-3 gap-3 mb-6">
           {[
             { label: "CALORIES",  value: runningCalories, sub: "kcal",     color: "#8B0000" },
-            { label: "WORKOUTS",  value: totalWorkouts,   sub: "total",    color: "#6B8E23" },
+            { label: "WORKOUTS",  value: totalWorkouts,   sub: "total",    color: "#add461" },
             { label: "STREAK",    value: streak,          sub: "days 🔥",  color: "#B8860B" },
           ].map(({ label, value, sub, color }) => (
             <div key={label} className="rounded p-3 text-center" style={{ background: card, border: `1px solid ${cardBorder}` }}>
@@ -349,14 +370,17 @@ export default function Dashboard() {
 
         {/* ── HEATMAP ────────────────────────────────────────────────── */}
         <div className="rounded-lg p-5" style={{ background: card, border: `1px solid ${cardBorder}` }}>
-          <div className="flex items-center justify-between mb-5">
+          <div className="flex items-end justify-between mb-5">
             <div>
-              <p className="text-xs font-mono tracking-widest mb-1" style={{ color: "#6B8E23" }}>FIELD RECORD</p>
-              <p className="text-xs font-mono" style={{ color: textMuted }}>{totalWorkouts} missions completed</p>
+              <h2 className="font-bold tracking-widest leading-none" style={{ fontFamily: "'Oswald', sans-serif", fontSize: 22, color: "#e5e2e1" }}>FIELD RECORD</h2>
+              <p className="text-xs mt-1 uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#c4c9b4" }}>{totalWorkouts} missions completed</p>
             </div>
-            <div className="text-center">
-              <div className="text-4xl font-black" style={{ fontFamily: "'Oswald', sans-serif", color: "#6B8E23" }}>{streak}</div>
-              <div className="text-xs font-mono" style={{ color: textMuted }}>DAY STREAK 🔥</div>
+            <div className="text-right">
+              <div className="flex items-center justify-end gap-1">
+                <span className="font-black leading-none" style={{ fontFamily: "'Oswald', sans-serif", fontSize: 44, color: "#add461" }}>{streak}</span>
+                <span className="material-symbols-outlined" style={{ fontSize: 30, color: "#add461", fontVariationSettings: "'FILL' 1" }}>local_fire_department</span>
+              </div>
+              <p className="text-xs font-bold uppercase tracking-wider" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#add461" }}>DAY STREAK</p>
             </div>
           </div>
           {loadingHistory ? (
@@ -366,6 +390,19 @@ export default function Dashboard() {
           ) : (
             <CalendarHeatmap workouts={safeWorkouts} />
           )}
+
+          {/* Completion legend */}
+          <div className="flex items-center justify-between mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+            <span className="text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#c4c9b4", fontSize: 10 }}>Efficiency Level</span>
+            <div className="flex items-center gap-2">
+              {[{ pct: "0%", bg: "rgba(255,255,255,0.05)" }, { pct: "25%", bg: "rgba(173,212,97,0.36)" }, { pct: "50%", bg: "rgba(173,212,97,0.58)" }, { pct: "75%", bg: "rgba(173,212,97,0.79)" }, { pct: "100%", bg: "#add461" }].map(({ pct, bg }) => (
+                <div key={pct} className="flex items-center gap-1">
+                  <div className="w-2 h-2" style={{ background: bg }} />
+                  <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, color: "rgba(196,201,180,0.6)" }}>{pct}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
 
       </div>
