@@ -280,7 +280,7 @@ export default function Dashboard() {
             </div>
             <div className="mt-6" />
 
-            <div className="flex items-center gap-6">
+            <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
               <ProgressRing radius={68} stroke={6} progress={exercisePct}
                 color={exercise.isRest ? "rgba(255,255,255,0.15)" : phaseColor.accent}>
                 <div className="text-center">
@@ -293,7 +293,7 @@ export default function Dashboard() {
                 </div>
               </ProgressRing>
 
-              <div className="flex-1">
+              <div className="flex-1 text-center sm:text-left">
                 <h2 className="text-2xl sm:text-3xl font-black tracking-wide mb-1"
                   style={{ fontFamily: "'Oswald', sans-serif", color: exercise.isRest ? textMuted : textPrimary }}>
                   {exercise.isRest ? "REST" : exercise.name.toUpperCase()}
@@ -322,18 +322,18 @@ export default function Dashboard() {
         </div>
 
         {/* ── CONTROLS ───────────────────────────────────────────────── */}
-        <div className="flex gap-3 mb-6">
+        <div className="flex flex-wrap gap-3 mb-6">
           {!running ? (
           <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} onClick={() => {
             start();
           }}
-              className="flex-1 py-4 rounded font-black text-lg tracking-widest"
+              className="flex-1 basis-full sm:basis-auto py-4 rounded font-black text-lg tracking-widest"
               style={{ fontFamily: "'Oswald', sans-serif", background: "#add461", color: "#243600" }}>
               {started ? "▶ RESUME" : "▶ EXECUTE"}
             </motion.button>
           ) : (
             <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} onClick={pause}
-              className="flex-1 py-4 rounded font-black text-lg tracking-widest"
+              className="flex-1 basis-full sm:basis-auto py-4 rounded font-black text-lg tracking-widest"
               style={{ fontFamily: "'Oswald', sans-serif", background: "#B8860B", color: "#0a0a0a" }}>
               ⏸ PAUSE
             </motion.button>
@@ -392,9 +392,9 @@ export default function Dashboard() {
           )}
 
           {/* Completion legend */}
-          <div className="flex items-center justify-between mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
             <span className="text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#c4c9b4", fontSize: 10 }}>Efficiency Level</span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {[{ pct: "0%", bg: "rgba(255,255,255,0.05)" }, { pct: "25%", bg: "rgba(173,212,97,0.36)" }, { pct: "50%", bg: "rgba(173,212,97,0.58)" }, { pct: "75%", bg: "rgba(173,212,97,0.79)" }, { pct: "100%", bg: "#add461" }].map(({ pct, bg }) => (
                 <div key={pct} className="flex items-center gap-1">
                   <div className="w-2 h-2" style={{ background: bg }} />

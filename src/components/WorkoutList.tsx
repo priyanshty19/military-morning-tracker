@@ -23,11 +23,11 @@ export function WorkoutList() {
 
       <div className="mt-3 overflow-hidden" style={{ border: `1px solid ${cardBorder}`, borderRadius: 2 }}>
         {/* Header row */}
-        <div className="flex items-center px-4 py-2" style={{ background: "#1c1b1b", borderBottom: `1px solid ${cardBorder}` }}>
-          <div className="w-7" />
-          <div className="flex-grow text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#8e9380" }}>EXERCISE OBJECTIVE</div>
-          <div className="w-16 text-right text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#8e9380" }}>DURATION</div>
-          <div className="w-20 text-right text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#8e9380" }}>EST. ENERGY</div>
+        <div className="flex items-center px-3 sm:px-4 py-2" style={{ background: "#1c1b1b", borderBottom: `1px solid ${cardBorder}` }}>
+          <div className="w-6 sm:w-7" />
+          <div className="flex-grow text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#8e9380" }}>EXERCISE</div>
+          <div className="w-14 text-right text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#8e9380" }}>TIME</div>
+          <div className="hidden sm:block w-20 text-right text-xs uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#8e9380" }}>ENERGY</div>
         </div>
 
         {workout.map((ex, i) => {
@@ -38,7 +38,7 @@ export function WorkoutList() {
           return (
             <div
               key={ex.id}
-              className="flex items-center px-4 py-3 transition-colors"
+              className="flex items-center px-3 sm:px-4 py-3 transition-colors"
               style={{
                 background: isActive
                   ? "rgba(255,255,255,0.08)"
@@ -51,7 +51,7 @@ export function WorkoutList() {
               }}
             >
               {/* Status icon */}
-              <div className="w-7 flex items-center">
+              <div className="w-6 sm:w-7 flex items-center shrink-0">
                 {isDone ? (
                   <span className="material-symbols-outlined" style={{ fontSize: 16, color: "#add461", fontVariationSettings: "'FILL' 1" }}>check_circle</span>
                 ) : isActive ? (
@@ -77,12 +77,12 @@ export function WorkoutList() {
               </div>
 
               {/* Duration */}
-              <div className="w-16 text-right text-xs" style={{ fontFamily: "'JetBrains Mono', monospace", color: isActive ? phaseColor.accent : "#8e9380" }}>
+              <div className="w-14 text-right text-xs shrink-0" style={{ fontFamily: "'JetBrains Mono', monospace", color: isActive ? phaseColor.accent : "#8e9380" }}>
                 {String(Math.floor(ex.duration / 60)).padStart(2, "0")}:{String(ex.duration % 60).padStart(2, "0")}
               </div>
 
-              {/* Calories */}
-              <div className="w-20 text-right text-xs" style={{ fontFamily: "'JetBrains Mono', monospace", color: isActive ? phaseColor.accent : "#8e9380" }}>
+              {/* Calories — hidden on mobile */}
+              <div className="hidden sm:block w-20 text-right text-xs shrink-0" style={{ fontFamily: "'JetBrains Mono', monospace", color: isActive ? phaseColor.accent : "#8e9380" }}>
                 {ex.calories > 0 ? `${ex.calories} KCAL` : "—"}
               </div>
             </div>

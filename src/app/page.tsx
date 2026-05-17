@@ -7,7 +7,7 @@ export default function LandingPage() {
 
       {/* Nav */}
       <header className="fixed top-0 z-50 w-full border-b" style={{ background: "#0a0a0a", borderColor: "#444939" }}>
-        <div className="flex justify-between items-center w-full px-8 py-2 max-w-6xl mx-auto h-16">
+        <div className="flex justify-between items-center w-full px-4 sm:px-8 py-2 max-w-6xl mx-auto h-16">
           <span className="text-2xl font-bold tracking-widest" style={{ fontFamily: "'Oswald', sans-serif", color: "#add461" }}>
             🎖️ REVEILLE
           </span>
@@ -38,7 +38,7 @@ export default function LandingPage() {
       <main className="pt-16">
 
         {/* Hero */}
-        <section className="max-w-6xl mx-auto px-8 py-24 flex flex-col items-center text-center">
+        <section className="max-w-6xl mx-auto px-4 sm:px-8 py-12 sm:py-20 md:py-24 flex flex-col items-center text-center">
           <div className="inline-flex items-center gap-2 px-3 py-1 mb-8" style={{ background: "rgba(173,212,97,0.08)", border: "1px solid #444939", borderRadius: 2 }}>
             <span style={{ color: "#add461", fontSize: 10 }}>●</span>
             <span className="text-xs tracking-widest" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#e5e2e1" }}>15-MINUTE DAILY PROTOCOL</span>
@@ -54,7 +54,7 @@ export default function LandingPage() {
           </p>
           <SignedOut>
             <Link href="/sign-up"
-              className="inline-flex items-center gap-2 px-10 py-5 font-bold text-xl tracking-widest transition-all hover:brightness-110 active:scale-95 mb-4"
+              className="inline-flex items-center gap-2 px-6 sm:px-10 py-4 sm:py-5 font-bold text-lg sm:text-xl tracking-widest transition-all hover:brightness-110 active:scale-95 mb-4"
               style={{ fontFamily: "'Oswald', sans-serif", background: "#add461", color: "#243600", borderRadius: 2 }}>
               BEGIN PROTOCOL
               <span className="material-symbols-outlined" style={{ fontSize: 20 }}>arrow_forward</span>
@@ -65,7 +65,7 @@ export default function LandingPage() {
           </SignedOut>
           <SignedIn>
             <Link href="/dashboard"
-              className="inline-flex items-center gap-2 px-10 py-5 font-bold text-xl tracking-widest transition-all hover:brightness-110 active:scale-95"
+              className="inline-flex items-center gap-2 px-6 sm:px-10 py-4 sm:py-5 font-bold text-lg sm:text-xl tracking-widest transition-all hover:brightness-110 active:scale-95"
               style={{ fontFamily: "'Oswald', sans-serif", background: "#add461", color: "#243600", borderRadius: 2 }}>
               GO TO DASHBOARD
               <span className="material-symbols-outlined" style={{ fontSize: 20 }}>arrow_forward</span>
@@ -75,7 +75,7 @@ export default function LandingPage() {
 
         {/* Stats bar */}
         <section className="w-full border-y" style={{ background: "#0e0e0e", borderColor: "#444939" }}>
-          <div className="max-w-6xl mx-auto px-8 py-8 flex flex-col md:flex-row justify-between items-center gap-8">
+          <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 grid grid-cols-2 md:flex md:flex-row md:justify-between items-center gap-6 md:gap-8">
             {[
               { v: "15", l: "MINUTES" },
               { v: "28", l: "EXERCISES" },
@@ -91,15 +91,15 @@ export default function LandingPage() {
         </section>
 
         {/* Features */}
-        <section className="max-w-6xl mx-auto px-8 py-20">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <section className="max-w-6xl mx-auto px-4 sm:px-8 py-12 sm:py-20">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
             {[
               { icon: "timer", title: "REAL-TIME TIMER", desc: "Precision tracking with audio cues on every transition. Keep your focus on the movement, not the clock.", accent: false },
               { icon: "dashboard", title: "YOUR DASHBOARD", desc: "Comprehensive mission logs. Track consistency, intensity, and progression through a high-utility data interface.", accent: true },
               { icon: "bolt", title: "3 DIFFICULTY MODES", desc: "From Cadet to Operator. Adjust protocol intensity to match your readiness without sacrificing the 15-minute standard.", accent: false },
             ].map(({ icon, title, desc, accent }) => (
               <div key={title}
-                className="flex flex-col p-8 transition-colors"
+                className="flex flex-col p-5 sm:p-8 transition-colors"
                 style={{
                   background: "rgba(255,255,255,0.04)",
                   border: "1px solid #444939",
@@ -117,8 +117,8 @@ export default function LandingPage() {
         </section>
 
         {/* Final CTA */}
-        <section className="py-20 px-8" style={{ background: "#0e0e0e" }}>
-          <div className="max-w-4xl mx-auto p-12 text-center relative overflow-hidden" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid #444939", borderRadius: 2 }}>
+        <section className="py-12 sm:py-20 px-4 sm:px-8" style={{ background: "#0e0e0e" }}>
+          <div className="max-w-4xl mx-auto p-6 sm:p-12 text-center relative overflow-hidden" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid #444939", borderRadius: 2 }}>
             <div className="absolute top-0 left-0 w-full h-1" style={{ background: "#add461" }} />
             <h2 className="font-black mb-6 uppercase tracking-widest" style={{ fontFamily: "'Oswald', sans-serif", fontSize: 32, color: "#e5e2e1" }}>
               ZERO HOUR IS UPON YOU.
@@ -150,7 +150,7 @@ export default function LandingPage() {
       <footer className="py-8 px-8 text-center border-t" style={{ background: "#0e0e0e", borderColor: "#444939" }}>
         <div className="text-lg font-bold tracking-widest mb-2" style={{ fontFamily: "'Oswald', sans-serif", color: "#e5e2e1" }}>REVEILLE</div>
         <p className="text-sm mb-4" style={{ fontFamily: "'Hanken Grotesk', sans-serif", color: "#c4c9b4" }}>TRAIN HARD. FIGHT EASY.</p>
-        <div className="flex justify-center gap-8 mb-4">
+        <div className="flex flex-wrap justify-center gap-4 sm:gap-8 mb-4">
           {["Privacy Policy", "Terms of Service", "Contact Support"].map((l) => (
             <a key={l} href="#" className="text-xs underline hover:opacity-80 transition-opacity" style={{ fontFamily: "'JetBrains Mono', monospace", color: "#8e9380" }}>{l}</a>
           ))}
