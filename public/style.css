@@ -566,3 +566,16 @@ dialog .card-header form, dialog .close-dialog, dialog .card-header h2 { margin:
   .queue-card { grid-area: queue; }
   .today-card { grid-area: today; }
 }
+
+@media (max-width: 820px) {
+  .auth-layout {
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .app-main {
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  }
+}
+@media (min-width: 821px) and (orientation: landscape) {
+  .app-shell { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .auth-layout { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+}
