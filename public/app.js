@@ -1,3 +1,4 @@
+import { closeHealth, openHealth, resetHealth } from './health.js';
 import { exerciseAt, formatRoutineText, formatTarget, parseRoutineText } from './routines.js';
 
 const $ = id => document.getElementById(id);
@@ -32,6 +33,7 @@ async function run(fn, pending = 'Working…') {
   } finally { busy = false; document.body.removeAttribute('aria-busy'); }
 }
 function signedOut() {
+  resetHealth();
   state = null; selected = null; activeExercise = null; pendingSet = null;
   $('setform').reset();
   $('mobilelogin').reset(); $('login').reset();
@@ -46,14 +48,16 @@ function openBook() {
   $('book').hidden = false;
   editing = undefined; $('routineform').hidden = true;
   resetImport();
-  tab('train'); draw(); note();
+  tab('health'); draw(); note();
 }
 function tab(name, focus = false) {
   for (const el of document.querySelectorAll('[data-tab]')) {
     const active = el.dataset.tab === name;
     el.setAttribute('aria-current',active ? 'page' : 'false'); $(el.dataset.tab).hidden = !active;
   }
-  if (focus) $(name).querySelector('h1').focus();
+  if (name === 'health') openHealth();
+  else closeHealth();
+  if (focus) $(name).querySelector('h1')?.focus();
 }
 document.querySelectorAll('[data-tab]').forEach(el => el.onclick = () => tab(el.dataset.tab, true));
 $('mobilelogin').onsubmit = event => {

@@ -1,7 +1,7 @@
-# Reveille
+# Reveille Health Test
 
-A hosted personal training log. Open the mobile account with its configured test OTP, then create a routine or paste a plan under Routines. The importer previews each day, warm-ups, and set and rep targets before saving. Use Share plan to send the workout as text. The same text can be pasted back into the importer. Record reps and optional weight in kilograms for each set. Records show the most reps and the heaviest actual set, with the paired weight or rep count.
+This isolated hosted demo pairs Reveille's workout UI with Health Chat, Nutrition and Body. It uses a mock phone sign-in and synthetic test data. Keep personal health records in the future signed-in release.
 
-The app runs on Vercel and uses a private Vercel Blob store. Mobile sign-in uses a fixed test code and a dedicated account configured through the sensitive production environment variable MOCK_MOBILE_LOGIN. SMS delivery is disabled. Existing accounts can sign in with their original keys. The server issues a secure HTTP-only session cookie and checks a version tag on every update. Account keys and workout data stay out of Git. Earlier Clerk workout summaries are separate from these set-level logs.
+Vercel Production here means the test project's own stable URL. Set HEALTH_TEST_ENABLED=true, MOCK_MOBILE_LOGIN (a JSON object with phone, otp and an independent 32-byte base64url key), and connect a dedicated private Blob store. To enable test photo and voice analysis, set a capped test GROQ_API_KEY on this project only. Keep all three project settings out of Git. Manual logging and the text fallback remain available without Groq.
 
-On iPhone, open the production address in Safari, use Share → Add to Home Screen, and enable Open as Web App if offered.
+Drafts show proposed entries for review. Save is the only action that writes confirmed meals and body records. Use shared draft controls or the manual entry forms; use sample photos and voice descriptions. This branch of Military Morning Tracker deploys to the dedicated Reveille Health Test project. The live workout deployment uses main and a different Blob store.

@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f1f3f8">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Reveille">
+  <meta name="apple-mobile-web-app-title" content="Reveille Test">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon.png">
   <link rel="icon" href="/icon.png">
-  <title>Reveille · Training log</title>
+  <title>Reveille · Health Test</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/health.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -18,15 +19,15 @@
     <div class="auth-card">
       <div class="brand"><span class="brand-mark"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4h4l-5 16H2L7 4zm7 0h4l-5 16H9l5-16zm7 0h4l-5 16h-4l5-16z"/></svg></span><span class="brand-name">Reveille</span></div>
       <div class="auth-content">
-        <h1>Training log.</h1>
-        <p>Sign in to see your routines, sets and records.</p>
+        <h1>Reveille Health Test.</h1>
+        <p>Try the Health tools with sample data. Use the mock mobile sign-in.</p>
         <form id="mobilelogin">
           <label>Mobile number<input name="phone" type="tel" autocomplete="tel" placeholder="10-digit mobile number" maxlength="24" required></label>
           <label>Test code<input name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" minlength="4" maxlength="4" placeholder="4-digit code" required></label>
           <small class="form-hint">Use your assigned test code. SMS delivery is off.</small>
           <button class="primary">Sign in</button>
         </form>
-        <details class="auth-key">
+        <details class="auth-key" hidden>
           <summary>Use an existing sign-in key</summary>
           <form id="login">
             <label>Sign-in key<input required type="password" autocomplete="current-password" name="key" placeholder="Your private key"></label>
@@ -46,6 +47,7 @@
         <button type="button" data-tab="routines"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg><span>Routines</span></button>
         <button type="button" data-tab="history"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 1.5"/></svg><span>History</span></button>
         <button type="button" data-tab="records"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M7 16v-4m5 4V8m5 8V4"/></svg><span>Records</span></button>
+        <button type="button" data-tab="health"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h5l2-5 4 10 2-5h5"/><rect x="2" y="3" width="20" height="18" rx="5"/></svg><span>Health</span></button>
       </nav>
       <div class="rail-footer"><button type="button" class="quiet" data-signout><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m3-4 4-4-4-4m4 4H8"/></svg><span>Sign out</span></button></div>
     </aside>
@@ -137,6 +139,7 @@
         <header class="view-header"><h1 id="recordstitle" tabindex="-1">Records</h1></header>
         <div id="recordlist" class="records-grid"></div>
       </section>
+      <section id="health" aria-labelledby="healthtitle" hidden></section>
     </main>
   </div>
 

@@ -1,1 +1,1 @@
-{"name":"Reveille Training Log","short_name":"Reveille","start_url":"/","display":"standalone","background_color":"#f1f3f8","theme_color":"#f1f3f8","icons":[{"src":"/icon.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
+{"name": "Reveille Health Test", "short_name": "Reveille Test", "start_url": "/", "display": "standalone", "background_color": "#f1f3f8", "theme_color": "#f1f3f8", "icons": [{"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}

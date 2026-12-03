@@ -8,6 +8,27 @@ const idPattern = /^[a-f0-9-]{36}$/;
 const pathFor = key => 'accounts/' + createHash('sha256').update(key).digest('hex') + '.json';
 const options = { access: 'private', contentType: 'application/json', addRandomSuffix: false };
 const empty = () => ({ routines: [], sets: [] });
+async function loadWorkout(path, demo) {
+  const read = () => get(path, { access: 'private', useCache: false });
+  const existing = await read();
+  if (existing || !demo) return existing;
+  const sample = empty();
+  sample.routines.push({
+    id: '8f876305-2d1f-4abc-a6d7-66263174afd8',
+    name: 'Day 1 — Sample strength session',
+    exercises: ['Dead Hangs', 'Incline Smith Press', 'Leg Press'],
+    warmups: [true, false, false],
+    targets: [null, { sets: 3, min: 6, max: 10 }, { sets: 3, min: 8, max: 12 }]
+  });
+  try {
+    await put(path, JSON.stringify(sample), options);
+  } catch (error) {
+    const concurrent = await read();
+    if (!concurrent) throw error;
+    return concurrent;
+  }
+  return read();
+}
 function session(res, key, seconds) {
   res.setHeader('Set-Cookie', cookie + '=' + key + '; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + seconds);
 }
@@ -121,6 +142,7 @@ export default async function handler(req, res) {
   const body = post ? req.body || {} : {};
   try {
     if (post && body.action === 'create') {
+      if (process.env.HEALTH_TEST_ENABLED === 'true') return error(403, 'Use the mock mobile login for this test.');
       const key = randomBytes(32).toString('base64url');
       await put(pathFor(key), JSON.stringify(empty()), options);
       session(res,key,60*60*24*90);
@@ -133,6 +155,7 @@ export default async function handler(req, res) {
     const mobile = post && body.action === 'mobile-login';
     const login = mobile || (post && body.action === 'login');
     let key = login ? body.key : req.cookies?.[cookie];
+    if (process.env.HEALTH_TEST_ENABLED === 'true' && login && !mobile) return error(403, 'Use the mock mobile login for this test.');
     if (mobile) {
       const config = JSON.parse(process.env.MOCK_MOBILE_LOGIN || 'null');
       if (!config || !keyPattern.test(config.key)) return error(503,'Mobile sign-in is unavailable.');
@@ -143,7 +166,7 @@ export default async function handler(req, res) {
     }
     if (typeof key !== 'string' || !keyPattern.test(key)) return error(401,'Use your sign-in key to open your log.');
     const path = pathFor(key);
-    const blob = await get(path,{access:'private',useCache:false});
+    const blob = await loadWorkout(path, mobile && process.env.HEALTH_TEST_ENABLED === 'true');
     if (!blob) return error(401,'This sign-in key was not recognized.');
     const state = await new Response(blob.stream).json();
     if (login) session(res,key,60*60*24*90);
