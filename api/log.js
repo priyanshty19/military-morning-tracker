@@ -1,12 +1,13 @@
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { exerciseAt, formatRoutineText, routineLimits, validMode, validTarget } from '../public/routines.js';
 import { canUseHealth } from '../lib/health-server.js';
+import { workoutPath } from '../lib/goku-workout.js';
 
 const cookie = '__Host-reveille';
 const keyPattern = /^[A-Za-z0-9_-]{43}$/;
 const idPattern = /^[a-f0-9-]{36}$/;
-const pathFor = key => 'accounts/' + createHash('sha256').update(key).digest('hex') + '.json';
+const revisionOf = etag => typeof etag === 'string' ? etag.replace(/^W\//, '') : '';
 const options = { access: 'private', contentType: 'application/json', addRandomSuffix: false };
 const empty = () => ({ routines: [], sets: [] });
 function session(res, key, seconds) {
@@ -113,6 +114,25 @@ function apply(state, body) {
   }
   return false;
 }
+export function applyGokuBatch(state, entries) {
+  if (!Array.isArray(entries) || !entries.length || entries.length > 20) return null;
+  const next = structuredClone(state);
+  const refs = new Set();
+  let changed = false;
+  let routineId;
+  for (const entry of entries) {
+    if (!entry || !['set', 'import-routines'].includes(entry.type)) return null;
+    const id = entry.type === 'set' ? entry.id : entry.programId;
+    if (typeof id !== 'string' || !idPattern.test(id) || refs.has(id)) return null;
+    refs.add(id);
+    const result = apply(next, { ...entry, action: entry.type });
+    if (!result) return null;
+    if (!result.unchanged) changed = true;
+    if (result.routineId) routineId = result.routineId;
+  }
+  return { state: next, routineId, unchanged: !changed };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control','private, no-store');
   const error = (code, message) => res.status(code).json({ error: message });
@@ -123,7 +143,7 @@ export default async function handler(req, res) {
   try {
     if (post && body.action === 'create') {
       const key = randomBytes(32).toString('base64url');
-      await put(pathFor(key), JSON.stringify(empty()), options);
+      await put(workoutPath(key), JSON.stringify(empty()), options);
       session(res,key,60*60*24*90);
       return res.json({ key });
     }
@@ -143,19 +163,26 @@ export default async function handler(req, res) {
       key = config.key;
     }
     if (typeof key !== 'string' || !keyPattern.test(key)) return error(401,'Use your sign-in key to open your log.');
-    const path = pathFor(key);
+    const path = workoutPath(key);
     const blob = await get(path,{access:'private',useCache:false});
     if (!blob) return error(401,'This sign-in key was not recognized.');
     const state = await new Response(blob.stream).json();
+    const revision = revisionOf(blob.blob.etag);
     if (login) session(res,key,60*60*24*90);
-    if (!post || login) return res.json({state, revision:blob.blob.etag, healthEnabled:canUseHealth(key)});
-    if (body.revision !== blob.blob.etag) return error(409,'Your log changed on another device. Review it and save again.');
-    const result = apply(state,body);
-    if (!result) return error(400,'Check the exercise and its logging units before saving.');
+    if (!post || login) return res.json({state, revision, healthEnabled:canUseHealth(key)});
+    const stale = revisionOf(body.revision) !== revision;
+    const conflict = () => error(409,'Your log changed on another device. Review it and save again.');
+    const goku = body.action === 'goku-batch';
+    if (goku && !canUseHealth(key)) return error(403,'Sign in with your mobile number to save with Goku.');
+    if (!goku && stale) return conflict();
+    const result = goku ? applyGokuBatch(state, body.entries) : apply(state,body);
+    if (!result) return error(400,'Check the routine and exercise logging units before saving.');
     const { routineId, unchanged } = result;
-    if (unchanged) return res.json({ state, revision: blob.blob.etag, routineId });
-    const saved = await put(path,JSON.stringify(state),{...options,allowOverwrite:true,ifMatch:blob.blob.etag});
-    return res.json({state,revision:saved.etag,routineId});
+    if (unchanged) return res.json({ state, revision, routineId });
+    if (stale) return conflict();
+    const next = goku ? result.state : state;
+    const saved = await put(path,JSON.stringify(next),{...options,allowOverwrite:true,ifMatch:revision});
+    return res.json({state:next,revision:revisionOf(saved.etag),routineId});
   } catch (err) {
     if (err instanceof BlobPreconditionFailedError) return error(409,'Your log changed. Review it and save again.');
     console.error('Training log request failed',err.name);

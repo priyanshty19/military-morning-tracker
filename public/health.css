@@ -205,3 +205,8 @@
   .health-nutrition-summary { grid-template-columns: minmax(0, 1fr); }
   .health-nutrition-summary [data-health-calories] { text-align: left; }
 }
+
+.goku-exchange { display: grid; gap: 8px; }
+.goku-exchange > button { justify-self: start; }
+#goku .health-conversation { max-height: 36rem; overflow-y: auto; overscroll-behavior: contain; }
+.goku-draft-note { margin: 12px 0 0; color: var(--muted); }

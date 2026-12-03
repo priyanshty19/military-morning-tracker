@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 let state, revision, editing, selected, activeExercise, pendingSet, pendingPlan;
 let busy = false;
 let healthAllowed = false;
-let openHealthAfterSignIn = false;
+let destinationAfterSignIn;
 let logMode = 'weight';
 let statusTimer;
 const day = date => new Date(date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
@@ -38,10 +38,12 @@ function setHealthAvailable(enabled) {
   healthAllowed = enabled;
   $('health-diary').hidden = !enabled;
   $('health-signin-panel').hidden = enabled;
+  $('goku-chat').hidden = !enabled;
+  $('goku-signin-panel').hidden = enabled;
 }
 function signedOut() {
   resetHealth();
-  openHealthAfterSignIn = false;
+  destinationAfterSignIn = undefined;
   setHealthAvailable(false);
   state = null; selected = null; activeExercise = null; pendingSet = null;
   $('setform').reset();
@@ -58,18 +60,41 @@ function openBook({ healthEnabled = false } = {}) {
   $('book').hidden = false;
   editing = undefined; $('routineform').hidden = true;
   resetImport();
-  const destination = openHealthAfterSignIn && healthAllowed ? 'health' : 'train';
-  openHealthAfterSignIn = false;
+  const destination = healthAllowed && destinationAfterSignIn ? destinationAfterSignIn : 'train';
+  destinationAfterSignIn = undefined;
   tab(destination); draw(); note();
 }
-function tab(name, focus = false) {
+async function saveGokuWorkout(entries) {
+  try {
+    await request({action:'goku-batch', entries, revision});
+    draw();
+  } catch (error) {
+    if (error.status === 409) {
+      await request();
+      draw();
+      throw new Error('Your workout log changed. Review the entries and try saving again.');
+    }
+    if (error.status === 401) signedOut();
+    throw error;
+  }
+}
+const goku = {
+  getWorkout: () => ({ routines: state?.routines || [], selected }),
+  saveWorkout: saveGokuWorkout,
+  navigate(destination) {
+    if (['nutrition', 'body'].includes(destination)) tab('health', true, destination);
+    else if (['train', 'routines', 'history', 'records'].includes(destination)) tab(destination, true);
+  }
+};
+function tab(name, focus = false, pane) {
   for (const el of document.querySelectorAll('[data-tab]')) {
     const active = el.dataset.tab === name;
     el.setAttribute('aria-current',active ? 'page' : 'false'); $(el.dataset.tab).hidden = !active;
   }
-  if (name === 'health' && healthAllowed) openHealth();
-  else closeHealth();
-  const visibleView = name === 'health' ? $(healthAllowed ? 'health-diary' : 'health-signin-panel') : $(name);
+  if (name !== 'goku') closeHealth();
+  if ((name === 'health' || name === 'goku') && healthAllowed) openHealth(goku, pane);
+  const visibleView = name === 'health' ? $(healthAllowed ? 'health-diary' : 'health-signin-panel')
+    : name === 'goku' ? $(healthAllowed ? 'goku-chat' : 'goku-signin-panel') : $(name);
   if (focus) visibleView.querySelector('h1')?.focus();
 }
 document.querySelectorAll('[data-tab]').forEach(el => el.onclick = () => tab(el.dataset.tab, true));
@@ -88,12 +113,14 @@ $('login').onsubmit = event => {
 document.querySelectorAll('[data-signout]').forEach(control => {
   control.onclick = () => run(async () => { await request({action:'logout'}); signedOut(); note(); });
 });
-$('health-signin').onclick = () => run(async () => {
-  await request({action:'logout'});
-  signedOut();
-  openHealthAfterSignIn = true;
-  $('mobilelogin').elements.phone.focus();
-  note();
+document.querySelectorAll('[data-mobile-destination]').forEach(control => {
+  control.onclick = () => run(async () => {
+    await request({action:'logout'});
+    signedOut();
+    destinationAfterSignIn = control.dataset.mobileDestination;
+    $('mobilelogin').elements.phone.focus();
+    note();
+  });
 });
 function button(label, onClick, className = '') {
   const element = document.createElement('button');

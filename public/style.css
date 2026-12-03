@@ -583,4 +583,4 @@ dialog .card-header form, dialog .close-dialog, dialog .card-header h2 { margin:
 .metric-grid.single-metric { grid-template-columns: minmax(0, 1fr); }
 .single-metric .stepper { grid-template-columns: minmax(44px, 1fr) minmax(44px, 2fr) minmax(44px, 1fr); }
 
-.app-nav.has-health { --nav-tab-count: 5; }
+.app-nav.has-goku { --nav-tab-count: 6; }

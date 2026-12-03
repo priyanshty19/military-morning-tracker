@@ -1,5 +1,6 @@
 import { bmi, cmFrom, indiaDate, kgFrom, mealTotal } from './health-data.js';
 import { estimateKatori } from './health-nutrition.js';
+import { exerciseAt, formatRoutineText, parseRoutineText } from './routines.js';
 
 const MEALS = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', other: 'Other' };
 const CAPTURE_BYTES = 2_500_000;
@@ -10,7 +11,8 @@ const DRAFT_TEMPLATE = {
 };
 
 let root, db, revision, date, today, aiAvailable, generation = 0;
-let selectedPane = 'chat', busy = false, photo, recording, timer;
+let app;
+let selectedPane = 'nutrition', busy = false, photo, recording, timer;
 let captureRequest = 0, fieldOrdinal = 0;
 const $ = selector => root?.querySelector(selector);
 const precise = (number, digits = 1) => Number(number).toLocaleString('en-IN', { maximumFractionDigits: digits });
@@ -34,37 +36,10 @@ const healthMarkup = `
     <div><h1 id="healthtitle" tabindex="-1">Health</h1><p>Health beta. Use sample entries while sign-in uses a test code.</p></div>
   </div>
   <nav class="health-nav" aria-label="Health sections">
-    <button type="button" data-health-pane="chat">Chat</button>
     <button type="button" data-health-pane="nutrition">Nutrition</button>
     <button type="button" data-health-pane="body">Body</button>
   </nav>
   <p class="health-notice" data-health-status role="status" hidden></p>
-  <section data-health-view="chat" aria-labelledby="health-chat-heading">
-    <div class="health-chat panel">
-      <h2 id="health-chat-heading">Log with chat</h2>
-      <p>Describe a meal or weigh-in, or ask what you’ve logged today.</p>
-      <div class="health-conversation" aria-live="polite"></div>
-      <form data-health-chat>
-        <label for="health-message">Message</label>
-        <textarea id="health-message" name="message" rows="3" maxlength="2000"
-          placeholder="Two rotis and a bowl of dal for lunch"></textarea>
-        <div class="health-composer-actions">
-          <button class="secondary" type="button" data-health-pick="camera">Take photo</button>
-          <button class="secondary" type="button" data-health-pick="photos">Choose photo</button>
-          <button class="secondary" type="button" data-health-record>Record voice</button>
-        </div>
-        <input type="file" accept="image/*" capture="environment" data-health-photo="camera" tabindex="-1" hidden>
-        <input type="file" accept="image/*" data-health-photo="photos" tabindex="-1" hidden>
-        <div class="health-attachment" data-health-attachment hidden>
-          <span>Meal photo attached</span>
-          <button type="button" class="quiet" data-health-unattach>Remove photo</button>
-        </div>
-        <button type="submit" data-health-send>Review entries</button>
-        <small data-health-ai-note>Chat sends the message, photo, or recording you submit to Groq to prepare a draft.</small>
-      </form>
-    </div>
-    <div data-health-drafts></div>
-  </section>
   <section data-health-view="nutrition" aria-labelledby="health-nutrition-heading" hidden>
     <div class="health-page-title">
       <h2 id="health-nutrition-heading">Nutrition diary</h2>
@@ -99,12 +74,45 @@ const healthMarkup = `
   </section>
 `;
 
+const gokuMarkup = `
+  <div class="view-header health-header">
+    <div><h1 tabindex="-1">Goku</h1><p>Log meals, body measurements, and training from one chat.</p></div>
+  </div>
+  <p class="health-notice" data-health-status role="status" hidden></p>
+  <section class="goku-chat-view" aria-labelledby="health-chat-heading">
+    <div class="health-chat panel">
+      <h2 id="health-chat-heading">Talk to Goku</h2>
+      <p>Describe a meal, measurement, or workout. You can also ask Goku to open your history or records.</p>
+      <div class="health-conversation" aria-live="polite"></div>
+      <form data-health-chat>
+        <label for="health-message">Message</label>
+        <textarea id="health-message" name="message" rows="3" maxlength="2000"
+          placeholder="I ate two rotis and did 8 reps of Incline Smith Press at 40 kg"></textarea>
+        <div class="health-composer-actions">
+          <button class="secondary" type="button" data-health-pick="camera">Take photo</button>
+          <button class="secondary" type="button" data-health-pick="photos">Choose photo</button>
+          <button class="secondary" type="button" data-health-record>Record voice</button>
+        </div>
+        <input type="file" accept="image/*" capture="environment" data-health-photo="camera" tabindex="-1" hidden>
+        <input type="file" accept="image/*" data-health-photo="photos" tabindex="-1" hidden>
+        <div class="health-attachment" data-health-attachment hidden>
+          <span>Meal photo attached</span>
+          <button type="button" class="quiet" data-health-unattach>Remove photo</button>
+        </div>
+        <button type="submit" data-health-send>Review entries</button>
+        <small data-health-ai-note>Goku sends the message, photo, or recording you submit to Groq to prepare a draft.</small>
+      </form>
+    </div>
+    <div data-health-drafts></div>
+  </section>
+`;
+
 function status(message = '', error = false) {
-  const element = $('[data-health-status]');
-  if (!element) return;
-  element.hidden = !message;
-  element.classList.toggle('health-error', error);
-  element.textContent = message;
+  for (const element of root?.querySelectorAll('[data-health-status]') || []) {
+    element.hidden = !message;
+    element.classList.toggle('health-error', error);
+    element.textContent = message;
+  }
 }
 
 async function api(path, body) {
@@ -177,7 +185,6 @@ async function save(entries, deletes = []) {
 }
 
 function pane(name) {
-  if (name !== 'chat') closeHealth();
   selectedPane = name;
   for (const section of root.querySelectorAll('[data-health-view]')) {
     const visible = section.dataset.healthView === name;
@@ -218,16 +225,26 @@ async function compressPhoto(file) {
   }
 }
 
-function showConversation(message, reply) {
+function showConversation(message, reply, destination) {
   const output = $('.health-conversation');
-  output.replaceChildren();
-  if (message) output.append(caption('p', message, 'health-message health-message-user'));
-  if (reply) output.append(caption('p', reply, 'health-message'));
+  const exchange = document.createElement('div');
+  exchange.className = 'goku-exchange';
+  if (message) exchange.append(caption('p', message, 'health-message health-message-user'));
+  if (reply) exchange.append(caption('p', reply, 'health-message'));
+  const titles = { train:'Train', routines:'Routines', history:'History', records:'Records', nutrition:'Nutrition', body:'Body' };
+  if (Object.hasOwn(titles, destination)) exchange.append(button('Open ' + titles[destination], () => app.navigate(destination), true));
+  output.append(exchange);
+  if (output.childElementCount > 10) output.firstElementChild.remove();
+  output.scrollTop = output.scrollHeight;
 }
 
 function draftFormData(text, image, audio) {
   const body = new FormData();
-  if (text) body.append('text', text);
+  if (text) {
+    body.append('text', text);
+    const active = app?.getWorkout().selected;
+    if (active) body.append('routine', active);
+  }
   if (image) body.append('photo', image, 'meal.jpg');
   if (audio) {
     const extension = audio.type.includes('mp4') ? 'm4a' : audio.type.includes('ogg') ? 'ogg' : 'webm';
@@ -254,10 +271,24 @@ async function draft(event) {
     attachment(null);
     const drafts = $('[data-health-drafts]');
     drafts.replaceChildren();
-    const entries = (result.entries || []).filter(entry => entry.type in DRAFT_TEMPLATE);
-    const pending = entries.length ? 'Review the entries below before saving.' : 'Add more details, or use manual entry in Nutrition or Body.';
-    showConversation(text || 'Meal photo', result.answer || result.question || pending);
-    if (entries.length) renderEditor(drafts, entries.map(entry => ({ ...entry, id: crypto.randomUUID() })), true);
+    const entries = (result.entries || []).filter(entry => Object.hasOwn(DRAFT_TEMPLATE, entry.type) ||
+      entry.type === 'set' || (entry.type === 'import-routines' && entry.routines?.length));
+    const pending = entries.length ? 'Review the entries below before saving.' : 'Tell me what to log or which screen to open.';
+    const reply = [result.answer, result.question].filter(Boolean).join(' ') || pending;
+    showConversation(text || 'Meal photo', reply, result.navigate);
+    if (entries.length) {
+      const workout = entries.filter(entry => ['set', 'import-routines'].includes(entry.type));
+      const health = entries.filter(entry => !workout.includes(entry));
+      if (health.length && workout.length) drafts.append(caption('p','Health and workout entries are saved separately.','goku-draft-note'));
+      for (const [group, rows] of [['health',health],['workout',workout]]) {
+        if (!rows.length) continue;
+        const holder = document.createElement('div');
+        drafts.append(holder);
+        renderEditor(holder, rows.map(entry => ({ ...entry, id: crypto.randomUUID() })), group);
+      }
+    } else if (result.navigate && (result.open === true || !result.answer) && !$('#goku').hidden) {
+      app.navigate(result.navigate);
+    }
     status();
   });
 }
@@ -433,11 +464,93 @@ function heightFields(container, entry) {
   return () => ({ cm: cmFrom(Number(amount.value), unit.value, Number(inches.value)) });
 }
 
-function renderEditor(target, entries, review = false) {
+function setFields(container, entry) {
+  const routines = app.getWorkout().routines;
+  const options = Object.fromEntries(routines.map(routine => [routine.id, routine.name]));
+  const routine = field(container, 'Routine', { value: entry.routine, options, required: true });
+  const exercise = field(container, 'Exercise', { options: {}, required: true });
+  const inputs = document.createElement('div');
+  inputs.className = 'health-form-grid';
+  container.append(inputs);
+  let readMetrics;
+
+  function metrics(values = {}) {
+    inputs.replaceChildren();
+    const selected = routines.find(item => item.id === routine.value);
+    const index = selected?.exercises.indexOf(exercise.value);
+    if (!(index >= 0)) {
+      readMetrics = () => { throw new Error('Choose an exercise from a saved routine.'); };
+      return;
+    }
+    const { mode } = exerciseAt(selected, index);
+    const number = (label, key, min, max, step = 1, required = true) => field(inputs, label, {
+      value: values[key], type: 'number', min, max, step, required
+    });
+    if (mode === 'completion') {
+      inputs.append(caption('p', 'Mark this warm-up complete.'));
+      readMetrics = () => ({ mode });
+      return;
+    }
+    if (mode === 'seconds') {
+      const seconds = number('Duration (seconds)', 'seconds', 1, 9999);
+      readMetrics = () => ({ mode, seconds: Number(seconds.value) });
+      return;
+    }
+    const reps = number('Reps', 'reps', 1, 9999);
+    const assisted = mode === 'assisted';
+    const key = assisted ? 'assistanceKg' : 'kg';
+    const kg = mode === 'bodyweight' ? null
+      : number(assisted ? 'Assistance (kg, optional)' : 'Weight (kg)', key, 0, 2000, 'any', !assisted);
+    readMetrics = () => ({
+      mode, reps: Number(reps.value),
+      ...(kg && { [key]: assisted && kg.value === '' ? null : Number(kg.value) })
+    });
+  }
+
+  function exercises(value, values) {
+    const names = routines.find(item => item.id === routine.value)?.exercises || [];
+    exercise.replaceChildren(...names.map(name => new Option(name, name)));
+    if (names.includes(value)) exercise.value = value;
+    metrics(values);
+  }
+  routine.addEventListener('change', () => exercises());
+  exercise.addEventListener('change', () => metrics());
+  exercises(entry.exercise, entry);
+  return () => ({ routine: routine.value, exercise: exercise.value, ...readMetrics() });
+}
+
+function routineFields(container, entry) {
+  const label = caption('label', 'Routine plan');
+  const text = document.createElement('textarea');
+  text.rows = 8;
+  text.required = true;
+  text.value = formatRoutineText(entry.routines);
+  label.append(text);
+  container.append(label);
+  const programId = crypto.randomUUID();
+  const ids = [];
+  return () => {
+    const { routines, errors } = parseRoutineText(text.value);
+    if (errors.length || !routines.length) throw new Error(errors[0] || 'Add a routine before saving.');
+    return {
+      programId,
+      routines: routines.map((routine, index) => ({ ...routine, id: ids[index] ||= crypto.randomUUID() }))
+    };
+  };
+}
+
+function renderEditor(target, entries, group) {
+  const review = Boolean(group);
   target.replaceChildren();
+  function clear() {
+    if (!review) return target.replaceChildren();
+    target.remove();
+    const drafts = $('[data-health-drafts]');
+    if (drafts.childElementCount === 1) drafts.querySelector('.goku-draft-note')?.remove();
+  }
   const form = document.createElement('form');
   form.className = review ? 'health-review' : 'panel health-editor';
-  const heading = caption('h3', review ? 'Review entries' : entries[0].type === 'meal' ? 'Food entry' : 'Body measurement');
+  const heading = caption('h3', review ? (group === 'workout' ? 'Review workout entries' : 'Review health entries') : entries[0].type === 'meal' ? 'Food entry' : 'Body measurement');
   heading.tabIndex = -1;
   form.append(heading);
   const cards = document.createElement('div');
@@ -447,7 +560,9 @@ function renderEditor(target, entries, review = false) {
   const labels = {
     meal: ['Nutrition', 'Food entry', mealFields],
     weight: ['Body', 'Weigh-in', weightFields],
-    height: ['Body', 'Height', heightFields]
+    height: ['Body', 'Height', heightFields],
+    set: ['Train and History', 'Workout set', setFields],
+    'import-routines': ['Routines', 'Workout plan', routineFields]
   };
 
   for (const entry of entries) {
@@ -464,7 +579,7 @@ function renderEditor(target, entries, review = false) {
       top.append(button('Remove', () => {
         readers.delete(entry.id);
         card.remove();
-        if (!readers.size) target.replaceChildren();
+        if (!readers.size) clear();
       }, true));
     }
     card.append(top);
@@ -474,18 +589,24 @@ function renderEditor(target, entries, review = false) {
   }
   const actions = document.createElement('div');
   actions.className = 'health-editor-actions';
-  const submit = caption('button', review ? 'Save entries' : 'Save entry');
+  const submit = caption('button', review ? (group === 'workout' ? 'Save workout entries' : 'Save health entries') : 'Save entry');
   submit.type = 'submit';
   submit.dataset.healthCommit = '';
-  actions.append(button(review ? 'Discard draft' : 'Cancel', () => target.replaceChildren(), true), submit);
+  actions.append(button(review ? 'Discard draft' : 'Cancel', clear, true), submit);
   form.append(actions);
   form.addEventListener('submit', event => {
     event.preventDefault();
     work(async () => {
       const confirmed = [...readers.values()].map(read => read());
-      if (await save(confirmed)) {
-        target.replaceChildren();
-        status(review ? 'Entries saved to your diary.' : 'Entry saved.');
+      if (group === 'workout') {
+        const current = generation;
+        await app.saveWorkout(confirmed);
+        if (current !== generation) return;
+        clear();
+        status('Workout entries saved.');
+      } else if (await save(confirmed)) {
+        clear();
+        status(review ? 'Health entries saved.' : 'Entry saved.');
       }
     });
   });
@@ -584,8 +705,9 @@ function renderBody() {
 }
 
 function mount() {
-  root = document.getElementById('health-diary');
-  root.innerHTML = healthMarkup;
+  root = document.getElementById('book');
+  $('#health-diary').innerHTML = healthMarkup;
+  $('#goku-chat').innerHTML = gokuMarkup;
   root.querySelectorAll('[data-health-pane]').forEach(control =>
     control.addEventListener('click', () => pane(control.dataset.healthPane)));
   root.querySelectorAll('[data-health-manual]').forEach(control =>
@@ -621,8 +743,10 @@ function mount() {
   pane(selectedPane);
 }
 
-export function openHealth() {
+export function openHealth(actions, view) {
+  app = actions;
   if (!root) mount();
+  if (view) pane(view);
   if (!db) work(async current => {
     status('Loading health diary…');
     const result = await api('/api/health');
@@ -635,9 +759,13 @@ export function openHealth() {
 export function resetHealth() {
   generation += 1;
   closeHealth();
-  if (root) root.replaceChildren();
+  if (root) {
+    $('#health-diary').replaceChildren();
+    $('#goku-chat').replaceChildren();
+  }
   root = db = revision = date = today = photo = null;
-  selectedPane = 'chat';
+  selectedPane = 'nutrition';
+  app = null;
   fieldOrdinal = 0;
   aiAvailable = busy = false;
 }
