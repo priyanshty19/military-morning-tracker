@@ -24,12 +24,12 @@ async function run(fn) {
 }
 function signedOut() {
   state = null; selected = null; pendingSet = null;
-  $('secret').value = ''; $('login').reset();
-  for (const id of ['book','backup','logout']) $(id).hidden = true;
+  $('mobilelogin').reset(); $('login').reset();
+  for (const id of ['book','logout']) $(id).hidden = true;
   $('welcome').hidden = false;
 }
 function openBook() {
-  $('welcome').hidden = $('backup').hidden = true;
+  $('welcome').hidden = true;
   $('book').hidden = $('logout').hidden = false;
   editing = undefined; $('routineform').hidden = true;
   tab('train'); draw(); note();
@@ -41,12 +41,14 @@ function tab(name) {
   }
 }
 document.querySelectorAll('[data-tab]').forEach(el => el.onclick = () => tab(el.dataset.tab));
-$('create').onclick = () => run(async () => {
-  const result = await request({action:'create'});
-  $('welcome').hidden = true; $('backup').hidden = false; $('secret').value = result.key; note();
-});
-$('copy').onclick = () => run(async () => { await navigator.clipboard.writeText($('secret').value); note('Key copied. Save it in Passwords.'); });
-$('ready').onclick = () => run(async () => { await request(); $('secret').value = ''; openBook(); });
+$('mobilelogin').onsubmit = event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  run(async () => {
+    await request({action:'mobile-login',phone:form.elements.phone.value,otp:form.elements.otp.value});
+    form.reset(); openBook();
+  });
+};
 $('login').onsubmit = event => {
   event.preventDefault();
   run(async () => { await request({action:'login',key:$('login').elements.key.value.trim()}); $('login').reset(); openBook(); });

@@ -53,8 +53,17 @@ export default async function handler(req, res) {
       session(res,'',0);
       return res.json({ok:true});
     }
-    const login = post && body.action === 'login';
-    const key = login ? body.key : req.cookies?.[cookie];
+    const mobile = post && body.action === 'mobile-login';
+    const login = mobile || (post && body.action === 'login');
+    let key = login ? body.key : req.cookies?.[cookie];
+    if (mobile) {
+      const config = JSON.parse(process.env.MOCK_MOBILE_LOGIN || 'null');
+      if (!config || !keyPattern.test(config.key)) return error(503,'Mobile sign-in is unavailable.');
+      const number = typeof body.phone === 'string'
+        ? body.phone.replace(/[\s()-]/g,'').replace(/^\+91/,'') : '';
+      if (number !== config.phone || body.otp !== config.otp) return error(403,'Check your mobile number and four-digit code.');
+      key = config.key;
+    }
     if (typeof key !== 'string' || !keyPattern.test(key)) return error(401,'Use your sign-in key to open your log.');
     const path = pathFor(key);
     const blob = await get(path,{access:'private',useCache:false});
