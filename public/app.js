@@ -1,5 +1,7 @@
+import { formatRoutineText, formatTarget, parseRoutineText } from './routines.js';
+
 const $ = id => document.getElementById(id);
-let state, revision, editing, selected, busy = false, pendingSet;
+let state, revision, editing, selected, busy = false, pendingSet, pendingPlan;
 const day = date => new Date(date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 $('date').textContent = day(new Date());
 function note(message='') { $('status').textContent = message; }
@@ -25,6 +27,9 @@ async function run(fn) {
 function signedOut() {
   state = null; selected = null; pendingSet = null;
   $('mobilelogin').reset(); $('login').reset();
+  resetImport();
+  if ($('sharedialog').open) $('sharedialog').close();
+  $('sharetext').value = '';
   for (const id of ['book','logout']) $(id).hidden = true;
   $('welcome').hidden = false;
 }
@@ -32,6 +37,7 @@ function openBook() {
   $('welcome').hidden = true;
   $('book').hidden = $('logout').hidden = false;
   editing = undefined; $('routineform').hidden = true;
+  resetImport();
   tab('train'); draw(); note();
 }
 function tab(name) {
@@ -54,27 +60,176 @@ $('login').onsubmit = event => {
   run(async () => { await request({action:'login',key:$('login').elements.key.value.trim()}); $('login').reset(); openBook(); });
 };
 $('logout').onclick = () => run(async () => { await request({action:'logout'}); signedOut(); note(); });
-function editor(routine) {
-  editing = routine?.id ?? null;
-  $('routineform').hidden = false; $('training').hidden = true;
-  $('editorTitle').textContent = routine ? 'Edit routine' : 'Create a routine';
-  $('routineform').elements.name.value = routine?.name ?? '';
-  $('routineform').elements.exercises.value = routine?.exercises.join('\n') ?? '';
-  $('cancel').hidden = !state.routines.length;
+function button(label, onClick, className = '') {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.textContent = label;
+  element.className = className;
+  element.onclick = onClick;
+  return element;
 }
-$('edit').onclick = () => editor(state.routines.find(r => r.id === selected));
+function train(routine) {
+  selected = routine.id;
+  $('setform').reset();
+  tab('train');
+  draw();
+}
+function renderRoutines() {
+  const list = $('routinelist');
+  list.replaceChildren();
+  const groups = new Map();
+  for (const routine of state.routines) {
+    const key = routine.programId || routine.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(routine);
+  }
+  for (const group of groups.values()) {
+    const panel = document.createElement('div');
+    panel.className = 'panel plan-group';
+    const heading = document.createElement('div');
+    heading.className = 'plan-heading';
+    const title = document.createElement('h2');
+    title.textContent = group.length > 1 ? group.length + '-day plan' : group[0].name;
+    heading.append(title, button('Share plan', () => openShare(group), 'secondary'));
+    panel.append(heading);
+    for (const routine of group) {
+      const count = routine.exercises.length;
+      const entry = row(group.length > 1 ? routine.name : '', count + (count === 1 ? ' exercise' : ' exercises'));
+      const actions = document.createElement('div');
+      actions.className = 'routine-actions';
+      actions.append(button('Train', () => train(routine)), button('Edit', () => editor(routine)));
+      entry.firstChild.append(actions);
+      entry.firstChild.className = 'routine-title';
+      panel.append(entry);
+    }
+    list.append(panel);
+  }
+  list.hidden = !$('routineform').hidden || !$('importpanel').hidden;
+}
+function editor(routine) {
+  resetImport();
+  editing = routine?.id ?? null;
+  $('routineform').hidden = false;
+  $('routinelist').hidden = true;
+  $('editorTitle').textContent = routine ? 'Edit routine' : 'Create a routine';
+  const fields = $('routineform').elements;
+  fields.name.value = routine?.name ?? '';
+  fields.exercises.value = routine ? formatRoutineText([routine]).split('\n').slice(1).join('\n') : '';
+  fields.name.focus();
+}
+$('setup').onclick = () => tab('routines');
 $('add').onclick = () => editor();
-$('cancel').onclick = () => { editing = undefined; $('routineform').hidden = true; draw(); };
+$('cancel').onclick = () => {
+  editing = undefined;
+  $('routineform').hidden = true;
+  $('routinelist').hidden = false;
+};
 $('routineform').onsubmit = event => {
   event.preventDefault();
-  const fields = event.target.elements;
+  const fields = event.currentTarget.elements;
+  const { routines, errors } = parseRoutineText('# ' + fields.name.value.trim() + '\n' + fields.exercises.value);
+  if (errors.length || routines.length !== 1) return note(errors[0] || 'Enter exercises for just this routine.');
   const id = editing || crypto.randomUUID();
-  const exercises = fields.exercises.value.split('\n').map(s => s.trim()).filter(Boolean);
   run(async () => {
-    await request({action:'routine',id,name:fields.name.value,exercises,revision});
-    editing = undefined; selected = id; $('routineform').hidden = true; draw(); note('Routine saved.');
+    await request({action:'routine',id,...routines[0],revision});
+    editing = undefined;
+    selected = id;
+    $('routineform').hidden = true;
+    draw();
+    note('Routine saved.');
   });
 };
+function resetImport() {
+  pendingPlan = null;
+  $('importform').reset();
+  $('importpanel').hidden = true;
+  $('preview').hidden = true;
+  $('previewlist').replaceChildren();
+}
+$('pasteplan').onclick = () => {
+  resetImport();
+  editing = undefined;
+  $('routineform').hidden = true;
+  $('routinelist').hidden = true;
+  $('importpanel').hidden = false;
+  $('plantext').focus();
+  note();
+};
+$('closeimport').onclick = () => { resetImport(); $('routinelist').hidden = false; note(); };
+$('plantext').oninput = () => { pendingPlan = null; $('preview').hidden = true; note(); };
+$('importform').onsubmit = event => {
+  event.preventDefault();
+  const { routines, errors } = parseRoutineText($('plantext').value);
+  $('preview').hidden = true;
+  pendingPlan = null;
+  if (errors.length) return note(errors[0]);
+  pendingPlan = { programId: crypto.randomUUID(), routines: routines.map(r => ({...r,id:crypto.randomUUID()})) };
+  const list = $('previewlist');
+  list.replaceChildren();
+  for (const routine of routines) {
+    const title = document.createElement('h4');
+    title.textContent = routine.name;
+    const exercises = document.createElement('ul');
+    routine.exercises.forEach((exercise, index) => {
+      const item = document.createElement('li');
+      const detail = document.createElement('small');
+      detail.textContent = [routine.warmups[index] && 'Warm-up', formatTarget(routine.targets[index])].filter(Boolean).join(' · ');
+      item.append(exercise, detail);
+      exercises.append(item);
+    });
+    list.append(title, exercises);
+  }
+  $('preview').hidden = false;
+  $('previewtitle').focus();
+  note();
+};
+$('saveplan').onclick = () => {
+  if (!pendingPlan) return;
+  const plan = pendingPlan;
+  run(async () => {
+    const result = await request({action:'import-routines', ...plan, revision});
+    selected = result.routineId;
+    resetImport();
+    draw();
+    note(plan.routines.length === 1 ? 'Routine ready.' : plan.routines.length + '-day plan ready.');
+  });
+};
+function openShare(group) {
+  $('sharetext').value = formatRoutineText(group);
+  $('sharestatus').textContent = '';
+  $('nativeshare').hidden = !navigator.share;
+  $('sharedialog').showModal();
+}
+$('nativeshare').onclick = async () => {
+  try { await navigator.share({text: $('sharetext').value}); }
+  catch (error) {
+    if (error.name !== 'AbortError') $('sharestatus').textContent = 'Use Copy plan to share the text.';
+  }
+};
+$('copyplan').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('sharetext').value);
+    $('sharestatus').textContent = 'Plan copied.';
+  } catch {
+    $('sharetext').select();
+    $('sharestatus').textContent = 'Select and copy the plan text.';
+  }
+};
+function drawTarget() {
+  const root = $('target');
+  const routine = state.routines.find(r => r.id === selected);
+  const exercise = $('exercise').value;
+  const index = routine?.exercises.indexOf(exercise);
+  const target = routine?.targets?.[index];
+  const prescription = formatTarget(target);
+  const warmup = routine?.warmups?.[index];
+  const today = day(new Date());
+  const count = prescription ? state.sets.filter(set =>
+    set.routine === selected && set.exercise === exercise && day(set.at) === today).length : 0;
+  root.textContent = [warmup && 'Warm-up', prescription && prescription + ' reps',
+    prescription && count + ' of ' + target.sets + ' sets logged today'].filter(Boolean).join(' · ');
+  root.hidden = !root.textContent;
+}
 function options(el, values, value) {
   el.replaceChildren(...values.map(([id,text])=>new Option(text,id)));
   if (values.some(([id])=>id === value)) el.value = value;
@@ -91,11 +246,13 @@ function placeholder(el,text) { el.textContent = text; }
 function draw() {
   const routine = state.routines.find(r=>r.id === selected) || state.routines[0];
   selected = routine?.id;
-  if (!routine && editing === undefined) editor();
-  $('training').hidden = !routine || !$('routineform').hidden;
+  $('training').hidden = !routine;
+  $('emptytrain').hidden = Boolean(routine);
+  renderRoutines();
   if (routine) {
     options($('routine'),state.routines.map(r=>[r.id,r.name]),selected);
     options($('exercise'),routine.exercises.map(x=>[x,x]),$('exercise').value);
+    drawTarget();
   }
   const latest = [...state.sets].reverse();
   for (const id of ['today','historylist','recordlist']) $(id).replaceChildren();
@@ -126,6 +283,7 @@ function draw() {
   if (!latest.length) { placeholder($('historylist'),'Log a set to start your history.'); placeholder($('recordlist'),'Your first set establishes a personal record.'); }
 }
 $('routine').onchange = () => { selected = $('routine').value; draw(); };
+$('exercise').onchange = drawTarget;
 $('setform').onsubmit = event => {
   event.preventDefault();
   const fields = event.target.elements;

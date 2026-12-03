@@ -1,5 +1,6 @@
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
 import { createHash, randomBytes } from 'node:crypto';
+import { formatRoutineText, routineLimits, validTarget } from '../public/routines.js';
 
 const cookie = '__Host-reveille';
 const keyPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -10,15 +11,62 @@ const empty = () => ({ routines: [], sets: [] });
 function session(res, key, seconds) {
   res.setHeader('Set-Cookie', cookie + '=' + key + '; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + seconds);
 }
+function cleanRoutine(input) {
+  if (!input || typeof input.id !== 'string' || !idPattern.test(input.id) ||
+      typeof input.name !== 'string' || !input.name.trim() || input.name.length > routineLimits.name ||
+      /[\r\n]/.test(input.name) || !Array.isArray(input.exercises) ||
+      !input.exercises.length || input.exercises.length > routineLimits.exercises ||
+      input.exercises.some(x => typeof x !== 'string' || !x.trim() || x.length > routineLimits.name || /[\r\n]/.test(x))) return null;
+
+  const exercises = input.exercises.map(x => x.trim());
+  const { targets = exercises.map(() => null), warmups = exercises.map(() => false) } = input;
+  if (!Array.isArray(targets) || targets.length !== exercises.length ||
+      !Array.isArray(warmups) || warmups.length !== exercises.length ||
+      warmups.some(value => typeof value !== 'boolean')) return null;
+
+  if (targets.some(target => target !== null && !validTarget(target))) return null;
+
+  // Older clients may repeat exercise names in a routine. Keep the first entry.
+  const first = exercises.map((name, index) => exercises.indexOf(name) === index);
+  return {
+    id: input.id, name: input.name.trim(), exercises: exercises.filter((_, i) => first[i]),
+    targets: targets.filter((_, i) => first[i]).map(target => target && ({
+      sets: target.sets, min: target.min, max: target.max
+    })),
+    warmups: warmups.filter((_, i) => first[i])
+  };
+}
+function saveImport(state, body) {
+  if (typeof body.programId !== 'string' || !idPattern.test(body.programId) ||
+      !Array.isArray(body.routines) || !body.routines.length || body.routines.length > routineLimits.routines) return false;
+  const routines = body.routines.map(cleanRoutine);
+  if (routines.some(routine => !routine) || new Set(routines.map(r => r.id)).size !== routines.length) return false;
+
+  const existingGroups = new Map();
+  for (const routine of state.routines) {
+    const key = routine.programId || routine.id;
+    if (!existingGroups.has(key)) existingGroups.set(key, []);
+    existingGroups.get(key).push(routine);
+  }
+  const text = formatRoutineText(routines);
+  for (const group of existingGroups.values()) {
+    if (formatRoutineText(group) === text) return group[0].id;
+  }
+  if (existingGroups.has(body.programId) || routines.some(r => state.routines.some(saved => saved.id === r.id))) return false;
+  state.routines.push(...routines.map(routine => ({ ...routine, programId: body.programId })));
+  return routines[0].id;
+}
 function apply(state, body) {
+  if (body.action === 'import-routines') return saveImport(state, body);
   if (body.action === 'routine') {
-    if (!idPattern.test(body.id) || typeof body.name !== 'string' || !body.name.trim() || body.name.length > 80 ||
-      !Array.isArray(body.exercises) || !body.exercises.length || body.exercises.length > 60 ||
-      body.exercises.some(x => typeof x !== 'string' || !x.trim() || x.length > 80)) return false;
-    const routine = {id: body.id, name: body.name.trim(), exercises: [...new Set(body.exercises.map(x => x.trim()))]};
+    const routine = cleanRoutine(body);
+    if (!routine) return false;
     const index = state.routines.findIndex(x => x.id === routine.id);
     if (index < 0) state.routines.push(routine);
-    else state.routines[index] = routine;
+    else {
+      const programId = state.routines[index].programId;
+      state.routines[index] = programId ? { ...routine, programId } : routine;
+    }
     return true;
   }
   if (body.action === 'set') {
@@ -72,9 +120,10 @@ export default async function handler(req, res) {
     if (login) session(res,key,60*60*24*90);
     if (!post || login) return res.json({state, revision:blob.blob.etag});
     if (body.revision !== blob.blob.etag) return error(409,'Your log changed on another device. Review it and save again.');
-    if (!apply(state,body)) return error(400,'Check the routine, reps and weight before saving.');
+    const result = apply(state,body);
+    if (!result) return error(400,'Check the routine, reps and weight before saving.');
     const saved = await put(path,JSON.stringify(state),{...options,allowOverwrite:true,ifMatch:blob.blob.etag});
-    return res.json({state,revision:saved.etag});
+    return res.json({state,revision:saved.etag,...(typeof result === 'string' && { routineId: result })});
   } catch (err) {
     if (err instanceof BlobPreconditionFailedError) return error(409,'Your log changed. Review it and save again.');
     console.error('Training log request failed',err.name);
