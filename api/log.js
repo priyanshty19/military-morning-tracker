@@ -50,11 +50,11 @@ function saveImport(state, body) {
   }
   const text = formatRoutineText(routines);
   for (const group of existingGroups.values()) {
-    if (formatRoutineText(group) === text) return group[0].id;
+    if (formatRoutineText(group) === text) return { routineId: group[0].id, unchanged: true };
   }
   if (existingGroups.has(body.programId) || routines.some(r => state.routines.some(saved => saved.id === r.id))) return false;
   state.routines.push(...routines.map(routine => ({ ...routine, programId: body.programId })));
-  return routines[0].id;
+  return { routineId: routines[0].id };
 }
 function apply(state, body) {
   if (body.action === 'import-routines') return saveImport(state, body);
@@ -122,8 +122,10 @@ export default async function handler(req, res) {
     if (body.revision !== blob.blob.etag) return error(409,'Your log changed on another device. Review it and save again.');
     const result = apply(state,body);
     if (!result) return error(400,'Check the routine, reps and weight before saving.');
+    const { routineId, unchanged } = result;
+    if (unchanged) return res.json({ state, revision: blob.blob.etag, routineId });
     const saved = await put(path,JSON.stringify(state),{...options,allowOverwrite:true,ifMatch:blob.blob.etag});
-    return res.json({state,revision:saved.etag,...(typeof result === 'string' && { routineId: result })});
+    return res.json({state,revision:saved.etag,routineId});
   } catch (err) {
     if (err instanceof BlobPreconditionFailedError) return error(409,'Your log changed. Review it and save again.');
     console.error('Training log request failed',err.name);
