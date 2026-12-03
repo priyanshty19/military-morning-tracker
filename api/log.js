@@ -1,6 +1,7 @@
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
 import { createHash, randomBytes } from 'node:crypto';
 import { exerciseAt, formatRoutineText, routineLimits, validMode, validTarget } from '../public/routines.js';
+import { canUseHealth } from '../lib/health-server.js';
 
 const cookie = '__Host-reveille';
 const keyPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -147,7 +148,7 @@ export default async function handler(req, res) {
     if (!blob) return error(401,'This sign-in key was not recognized.');
     const state = await new Response(blob.stream).json();
     if (login) session(res,key,60*60*24*90);
-    if (!post || login) return res.json({state, revision:blob.blob.etag});
+    if (!post || login) return res.json({state, revision:blob.blob.etag, healthEnabled:canUseHealth(key)});
     if (body.revision !== blob.blob.etag) return error(409,'Your log changed on another device. Review it and save again.');
     const result = apply(state,body);
     if (!result) return error(400,'Check the exercise and its logging units before saving.');

@@ -1,6 +1,8 @@
+import { closeHealth, openHealth, resetHealth } from './health.js';
 import { exerciseAt, formatRoutineText, formatTarget, parseRoutineText } from './routines.js';
 
 const $ = id => document.getElementById(id);
+const healthTab = document.querySelector('[data-tab="health"]');
 let state, revision, editing, selected, activeExercise, pendingSet, pendingPlan;
 let busy = false;
 let logMode = 'weight';
@@ -31,7 +33,13 @@ async function run(fn, pending = 'Working…') {
     note(err.message || 'Connection interrupted. Try again.');
   } finally { busy = false; document.body.removeAttribute('aria-busy'); }
 }
+function setHealthAvailable(enabled) {
+  healthTab.hidden = !enabled;
+  healthTab.parentElement.classList.toggle('has-health', enabled);
+}
 function signedOut() {
+  resetHealth();
+  setHealthAvailable(false);
   state = null; selected = null; activeExercise = null; pendingSet = null;
   $('setform').reset();
   $('mobilelogin').reset(); $('login').reset();
@@ -41,7 +49,8 @@ function signedOut() {
   $('book').hidden = true;
   $('welcome').hidden = false;
 }
-function openBook() {
+function openBook({ healthEnabled = false } = {}) {
+  setHealthAvailable(healthEnabled === true);
   $('welcome').hidden = true;
   $('book').hidden = false;
   editing = undefined; $('routineform').hidden = true;
@@ -49,24 +58,27 @@ function openBook() {
   tab('train'); draw(); note();
 }
 function tab(name, focus = false) {
+  if (name === 'health' && healthTab.hidden) return;
   for (const el of document.querySelectorAll('[data-tab]')) {
     const active = el.dataset.tab === name;
     el.setAttribute('aria-current',active ? 'page' : 'false'); $(el.dataset.tab).hidden = !active;
   }
-  if (focus) $(name).querySelector('h1').focus();
+  if (name === 'health') openHealth();
+  else closeHealth();
+  if (focus) $(name).querySelector('h1')?.focus();
 }
 document.querySelectorAll('[data-tab]').forEach(el => el.onclick = () => tab(el.dataset.tab, true));
 $('mobilelogin').onsubmit = event => {
   event.preventDefault();
   const form = event.currentTarget;
   run(async () => {
-    await request({action:'mobile-login',phone:form.elements.phone.value,otp:form.elements.otp.value});
-    form.reset(); openBook();
+    const session = await request({action:'mobile-login',phone:form.elements.phone.value,otp:form.elements.otp.value});
+    form.reset(); openBook(session);
   });
 };
 $('login').onsubmit = event => {
   event.preventDefault();
-  run(async () => { await request({action:'login',key:$('login').elements.key.value.trim()}); $('login').reset(); openBook(); });
+  run(async () => { const session = await request({action:'login',key:$('login').elements.key.value.trim()}); $('login').reset(); openBook(session); });
 };
 document.querySelectorAll('[data-signout]').forEach(control => {
   control.onclick = () => run(async () => { await request({action:'logout'}); signedOut(); note(); });
@@ -529,4 +541,4 @@ $('setform').onsubmit = event => {
     submit.lastElementChild.textContent = logLabel();
   });
 };
-run(async () => { try { await request(); openBook(); } catch (err) { if (err.status !== 401) throw err; signedOut(); note(); } });
+run(async () => { try { openBook(await request()); } catch (err) { if (err.status !== 401) throw err; signedOut(); note(); } });
