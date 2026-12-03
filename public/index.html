@@ -1,22 +1,153 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#253b37"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Reveille"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon.png"><link rel="icon" href="/icon.png"><title>Reveille · Training log</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
-<body><header><div class="word"><i aria-hidden="true">Ⅲ</i> REVEILLE</div><button id="logout" class="quiet" hidden>Sign out</button></header>
-<main><p class="stamp" id="date"></p><section id="welcome" hidden><h1>Training log<span>.</span></h1><p class="intro">Your routines, sets and personal records in one place.</p><div class="panel"><h2>Sign in with your mobile</h2><form id="mobilelogin"><label>Mobile number<input name="phone" type="tel" autocomplete="tel" placeholder="10-digit mobile number" maxlength="24" required></label><label>Test OTP<input name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" minlength="4" maxlength="4" placeholder="4-digit code" required></label><small>Use your assigned test code. SMS delivery is off.</small><button>Open training log</button></form><hr><details><summary>Use an existing sign-in key</summary><form id="login"><label>Sign-in key<input required type="password" autocomplete="current-password" name="key" placeholder="Your private key"></label><button>Sign in</button></form></details></div></section>
-<section id="book" hidden><nav aria-label="Training log views"><button data-tab="train">Train</button><button data-tab="routines">Routines</button><button data-tab="history">History</button><button data-tab="records">Records</button></nav>
-<section id="train"><h1>Set log<span>.</span></h1><div id="emptytrain" class="panel" hidden><h2>Set up your first routine</h2><p>Paste a workout plan or create a routine to start logging sets.</p><button id="setup">Open routines</button></div><div id="training" hidden><label>Routine<select id="routine"></select></label><div class="panel"><form id="setform"><label>Exercise<select id="exercise" aria-describedby="target"></select></label><p id="target" class="target" hidden></p><div class="pair"><label>Reps<input name="reps" type="number" inputmode="numeric" min="1" max="9999" required placeholder="0"></label><label>Weight · kg<input name="kg" type="number" inputmode="decimal" min="0" max="2000" step="any" placeholder="0"></label></div><small>Leave weight blank for bodyweight sets.</small><button>Log set</button></form></div><h2>Today’s sets</h2><div id="today"></div></div>
-</section>
-<section id="routines" hidden><h1>Routines<span>.</span></h1>
-<div class="actions"><button id="pasteplan">Paste workout plan</button><button class="secondary" id="add">New routine</button></div>
-<div id="routinelist"></div>
-<div id="importpanel" class="panel" hidden>
-<h2>Import a workout plan</h2>
-<form id="importform"><label>Workout plan<textarea id="plantext" rows="9" maxlength="12000" required placeholder="DAY 1 — UPPER BODY&#10;0. Warm-up&#10;1. Bench Press — 3 × 6–10"></textarea></label>
-<div class="actions"><button>Preview plan</button><button type="button" class="secondary" id="closeimport">Cancel</button></div></form>
-<div id="preview" class="preview" hidden><h3 id="previewtitle" tabindex="-1">Plan preview</h3><div id="previewlist"></div><button id="saveplan">Save plan</button></div>
-</div>
-<form id="routineform" class="panel" hidden><h2 id="editorTitle">Create a routine</h2><label>Routine name<input name="name" maxlength="80" placeholder="Upper body" required></label><label>Exercises · one per line<textarea name="exercises" rows="5" required placeholder="Bench press&#10;Pull-up&#10;Overhead press — 3 × 8–12"></textarea></label><small>Optional targets use sets × reps. Start a line with 0. to mark a warm-up.</small><div class="actions"><button>Save routine</button><button type="button" class="secondary" id="cancel">Cancel</button></div></form></section>
-<section id="history" hidden><h1>History<span>.</span></h1><div id="historylist"></div></section><section id="records" hidden><h1>Records<span>.</span></h1><div id="recordlist"></div></section></section>
-<dialog id="sharedialog" aria-labelledby="sharetitle"><form method="dialog"><button class="secondary close-dialog" aria-label="Close share dialog">Close</button></form>
-<h2 id="sharetitle">Share workout plan</h2><label>Plan text<textarea id="sharetext" rows="9" readonly></textarea></label>
-<div class="actions"><button id="nativeshare">Share…</button><button class="secondary" id="copyplan">Copy plan</button></div><p id="sharestatus" role="status"></p></dialog>
-<p id="status" role="status">Opening log…</p></main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f1f3f8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Reveille">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="icon" href="/icon.png">
+  <title>Reveille · Training log</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <section id="welcome" class="auth-layout" hidden>
+    <div class="auth-card">
+      <div class="brand"><span class="brand-mark"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4h4l-5 16H2L7 4zm7 0h4l-5 16H9l5-16zm7 0h4l-5 16h-4l5-16z"/></svg></span><span class="brand-name">Reveille</span></div>
+      <div class="auth-content">
+        <h1>Training log.</h1>
+        <p>Sign in to see your routines, sets and records.</p>
+        <form id="mobilelogin">
+          <label>Mobile number<input name="phone" type="tel" autocomplete="tel" placeholder="10-digit mobile number" maxlength="24" required></label>
+          <label>Test code<input name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" minlength="4" maxlength="4" placeholder="4-digit code" required></label>
+          <small class="form-hint">Use your assigned test code. SMS delivery is off.</small>
+          <button class="primary">Sign in</button>
+        </form>
+        <details class="auth-key">
+          <summary>Use an existing sign-in key</summary>
+          <form id="login">
+            <label>Sign-in key<input required type="password" autocomplete="current-password" name="key" placeholder="Your private key"></label>
+            <button class="secondary">Sign in with key</button>
+          </form>
+        </details>
+      </div>
+    </div>
+    <div class="auth-art" aria-hidden="true"></div>
+  </section>
+
+  <div id="book" class="app-shell" hidden>
+    <aside class="app-rail">
+      <div class="brand"><span class="brand-mark"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4h4l-5 16H2L7 4zm7 0h4l-5 16H9l5-16zm7 0h4l-5 16h-4l5-16z"/></svg></span><span class="brand-name">Reveille</span></div>
+      <nav class="app-nav" aria-label="Training log views">
+        <button type="button" data-tab="train"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4m3-7v10m12-10v10m3-7v4M6 12h12"/></svg><span>Train</span></button>
+        <button type="button" data-tab="routines"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg><span>Routines</span></button>
+        <button type="button" data-tab="history"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 1.5"/></svg><span>History</span></button>
+        <button type="button" data-tab="records"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M7 16v-4m5 4V8m5 8V4"/></svg><span>Records</span></button>
+      </nav>
+      <div class="rail-footer"><button type="button" class="quiet" data-signout><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m3-4 4-4-4-4m4 4H8"/></svg><span>Sign out</span></button></div>
+    </aside>
+
+    <header class="mobile-top"><div class="brand"><span class="brand-mark"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4h4l-5 16H2L7 4zm7 0h4l-5 16H9l5-16zm7 0h4l-5 16h-4l5-16z"/></svg></span><span class="brand-name">Reveille</span></div><button type="button" class="quiet" data-signout aria-label="Sign out"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m3-4 4-4-4-4m4 4H8"/></svg></button></header>
+
+    <main class="app-main">
+      <section id="train" aria-labelledby="sessiontitle">
+        <header class="view-header session-header">
+          <div class="session-title">
+            <p class="eyebrow"><span id="date"></span><span id="sessionday" hidden></span></p>
+            <h1 id="sessiontitle" tabindex="-1">Train</h1>
+          </div>
+          <label class="routine-control" id="routinecontrol" hidden>Routine<select id="routine"></select></label>
+        </header>
+
+        <div id="emptytrain" class="panel empty-state" hidden>
+          <h2>Set up your first routine</h2>
+          <p>Paste a workout plan or create a routine to start logging sets.</p>
+          <button type="button" class="primary" id="setup">Open routines</button>
+        </div>
+
+        <div id="training" hidden>
+          <div class="session-grid">
+            <article class="log-card" aria-labelledby="exercisename">
+              <p class="eyebrow log-topline">Log a set <span id="exerciseposition"></span></p>
+              <h2 class="exercise-name" id="exercisename" tabindex="-1" aria-live="polite"></h2>
+              <p id="target" class="target" hidden></p>
+              <div id="setpips" class="set-pips" aria-hidden="true" hidden></div>
+              <form id="setform">
+                <div class="metric-grid">
+                  <div class="metric"><label class="metric-label" for="input-reps">Reps</label><div class="stepper"><button type="button" data-adjust="-1" data-input="reps" aria-label="Decrease reps">−</button><input id="input-reps" name="reps" type="number" min="1" max="9999" placeholder="0" inputmode="numeric" required><button type="button" data-adjust="1" data-input="reps" aria-label="Increase reps">+</button></div></div>
+                  <div class="metric"><label class="metric-label" for="input-kg">Weight (kg)</label><div class="stepper"><button type="button" data-adjust="-2.5" data-input="kg" aria-label="Decrease weight">−</button><input id="input-kg" name="kg" type="number" min="0" max="2000" placeholder="0" inputmode="decimal" step="any" aria-describedby="weighthint"><button type="button" data-adjust="2.5" data-input="kg" aria-label="Increase weight">+</button></div></div>
+                </div>
+                <small class="form-hint" id="weighthint">Leave weight blank for bodyweight.</small>
+                <button class="log-button" id="logset"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg><span>Log set</span></button>
+              </form>
+            </article>
+
+            <article class="panel queue-card" aria-labelledby="queuetitle">
+              <header class="card-header"><h2 id="queuetitle">Exercise order</h2><span id="exercisecount" class="eyebrow"></span></header>
+              <ol id="exercisequeue" class="exercise-queue"></ol>
+            </article>
+
+            <article class="panel today-card" aria-labelledby="todaytitle">
+              <header class="card-header"><h2 id="todaytitle">Today’s sets</h2><span id="todaycount" class="eyebrow"></span></header>
+              <div id="today"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="routines" aria-labelledby="routinestitle" hidden>
+        <header class="view-header">
+          <h1 id="routinestitle" tabindex="-1">Routines</h1>
+          <div class="actions">
+            <button type="button" class="primary" id="pasteplan">Paste workout plan</button>
+            <button type="button" class="secondary" id="add">New routine</button>
+          </div>
+        </header>
+        <div id="routinelist"></div>
+        <div id="importpanel" class="panel" hidden>
+          <h2>Import a workout plan</h2>
+          <form id="importform">
+            <label>Workout plan<textarea id="plantext" rows="9" maxlength="12000" required placeholder="DAY 1 — UPPER BODY&#10;0. Warm-up&#10;1. Bench Press — 3 × 6–10"></textarea></label>
+            <div class="actions"><button class="primary">Preview plan</button><button type="button" class="secondary" id="closeimport">Cancel</button></div>
+          </form>
+          <div id="preview" class="preview" hidden>
+            <h3 id="previewtitle" tabindex="-1">Plan preview</h3><div id="previewlist"></div>
+            <button type="button" class="primary" id="saveplan">Save plan</button>
+          </div>
+        </div>
+        <form id="routineform" class="panel" hidden>
+          <h2 id="editorTitle">Create a routine</h2>
+          <label>Routine name<input name="name" maxlength="80" placeholder="Upper body" required></label>
+          <label>Exercises · one per line<textarea name="exercises" rows="5" required placeholder="Bench press&#10;Pull-up&#10;Overhead press — 3 × 8–12"></textarea></label>
+          <small class="form-hint">Optional targets use sets × reps. Start a line with 0. to mark a warm-up.</small>
+          <div class="actions"><button class="primary">Save routine</button><button type="button" class="secondary" id="cancel">Cancel</button></div>
+        </form>
+      </section>
+
+      <section id="history" aria-labelledby="historytitle" hidden>
+        <header class="view-header"><h1 id="historytitle" tabindex="-1">History</h1></header>
+        <div id="historylist"></div>
+      </section>
+
+      <section id="records" aria-labelledby="recordstitle" hidden>
+        <header class="view-header"><h1 id="recordstitle" tabindex="-1">Records</h1></header>
+        <div id="recordlist" class="records-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="sharedialog" aria-labelledby="sharetitle">
+    <div class="card-header">
+      <h2 id="sharetitle">Share workout plan</h2>
+      <form method="dialog"><button class="quiet close-dialog" aria-label="Close share dialog">Close</button></form>
+    </div>
+    <label>Plan text<textarea id="sharetext" rows="9" readonly></textarea></label>
+    <div class="actions"><button type="button" class="primary" id="nativeshare">Share…</button><button type="button" class="secondary" id="copyplan">Copy plan</button></div>
+    <p id="sharestatus" role="status"></p>
+  </dialog>
+  <p id="status" role="status">Opening log…</p>
+</body>
+</html>

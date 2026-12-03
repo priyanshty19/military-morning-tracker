@@ -1,10 +1,16 @@
 import { formatRoutineText, formatTarget, parseRoutineText } from './routines.js';
 
 const $ = id => document.getElementById(id);
-let state, revision, editing, selected, busy = false, pendingSet, pendingPlan;
+let state, revision, editing, selected, activeExercise, pendingSet, pendingPlan;
+let busy = false;
+let statusTimer;
 const day = date => new Date(date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 $('date').textContent = day(new Date());
-function note(message='') { $('status').textContent = message; }
+function note(message = '', duration = 0) {
+  clearTimeout(statusTimer);
+  $('status').textContent = message;
+  if (duration) statusTimer = setTimeout(() => note(), duration);
+}
 async function request(body) {
   const res = await fetch('/api/log',body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {});
   const result = await res.json();
@@ -12,11 +18,11 @@ async function request(body) {
   if (result.state) { state = result.state; revision = result.revision; }
   return result;
 }
-async function run(fn) {
+async function run(fn, pending = 'Working…') {
   if (busy) return;
   busy = true;
   document.body.setAttribute('aria-busy','true');
-  note('Working…');
+  note(pending);
   try { await fn(); }
   catch (err) {
     if (err.status === 409) { try { await request(); draw(); } catch {} }
@@ -25,28 +31,30 @@ async function run(fn) {
   } finally { busy = false; document.body.removeAttribute('aria-busy'); }
 }
 function signedOut() {
-  state = null; selected = null; pendingSet = null;
+  state = null; selected = null; activeExercise = null; pendingSet = null;
+  $('setform').reset();
   $('mobilelogin').reset(); $('login').reset();
   resetImport();
   if ($('sharedialog').open) $('sharedialog').close();
   $('sharetext').value = '';
-  for (const id of ['book','logout']) $(id).hidden = true;
+  $('book').hidden = true;
   $('welcome').hidden = false;
 }
 function openBook() {
   $('welcome').hidden = true;
-  $('book').hidden = $('logout').hidden = false;
+  $('book').hidden = false;
   editing = undefined; $('routineform').hidden = true;
   resetImport();
   tab('train'); draw(); note();
 }
-function tab(name) {
+function tab(name, focus = false) {
   for (const el of document.querySelectorAll('[data-tab]')) {
     const active = el.dataset.tab === name;
     el.setAttribute('aria-current',active ? 'page' : 'false'); $(el.dataset.tab).hidden = !active;
   }
+  if (focus) $(name).querySelector('h1').focus();
 }
-document.querySelectorAll('[data-tab]').forEach(el => el.onclick = () => tab(el.dataset.tab));
+document.querySelectorAll('[data-tab]').forEach(el => el.onclick = () => tab(el.dataset.tab, true));
 $('mobilelogin').onsubmit = event => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -59,7 +67,9 @@ $('login').onsubmit = event => {
   event.preventDefault();
   run(async () => { await request({action:'login',key:$('login').elements.key.value.trim()}); $('login').reset(); openBook(); });
 };
-$('logout').onclick = () => run(async () => { await request({action:'logout'}); signedOut(); note(); });
+document.querySelectorAll('[data-signout]').forEach(control => {
+  control.onclick = () => run(async () => { await request({action:'logout'}); signedOut(); note(); });
+});
 function button(label, onClick, className = '') {
   const element = document.createElement('button');
   element.type = 'button';
@@ -68,11 +78,17 @@ function button(label, onClick, className = '') {
   element.onclick = onClick;
   return element;
 }
-function train(routine) {
-  selected = routine.id;
-  $('setform').reset();
-  tab('train');
+function chooseRoutine(id) {
+  if (selected !== id) {
+    selected = id;
+    activeExercise = null;
+    $('setform').reset();
+  }
   draw();
+}
+function train(routine) {
+  chooseRoutine(routine.id);
+  tab('train', true);
 }
 function renderRoutines() {
   const list = $('routinelist');
@@ -90,20 +106,25 @@ function renderRoutines() {
     heading.className = 'plan-heading';
     const title = document.createElement('h2');
     title.textContent = group.length > 1 ? group.length + '-day plan' : group[0].name;
-    heading.append(title, button('Share plan', () => openShare(group), 'secondary'));
+    heading.append(title, button('Share plan', event => openShare(group, event), 'secondary'));
     panel.append(heading);
     for (const routine of group) {
       const count = routine.exercises.length;
       const entry = row(group.length > 1 ? routine.name : '', count + (count === 1 ? ' exercise' : ' exercises'));
       const actions = document.createElement('div');
       actions.className = 'routine-actions';
-      actions.append(button('Train', () => train(routine)), button('Edit', () => editor(routine)));
+      const trainButton = button('Train', () => train(routine), 'primary');
+      const editButton = button('Edit', () => editor(routine), 'secondary');
+      trainButton.setAttribute('aria-label', 'Train ' + routine.name);
+      editButton.setAttribute('aria-label', 'Edit ' + routine.name);
+      actions.append(trainButton, editButton);
       entry.firstChild.append(actions);
       entry.firstChild.className = 'routine-title';
       panel.append(entry);
     }
     list.append(panel);
   }
+  if (!list.childElementCount) list.append(emptyState('No saved routines', 'Paste a workout plan or create a routine to get started.'));
   list.hidden = !$('routineform').hidden || !$('importpanel').hidden;
 }
 function editor(routine) {
@@ -117,7 +138,7 @@ function editor(routine) {
   fields.exercises.value = routine ? formatRoutineText([routine]).split('\n').slice(1).join('\n') : '';
   fields.name.focus();
 }
-$('setup').onclick = () => tab('routines');
+$('setup').onclick = () => tab('routines', true);
 $('add').onclick = () => editor();
 $('cancel').onclick = () => {
   editing = undefined;
@@ -133,9 +154,8 @@ $('routineform').onsubmit = event => {
   run(async () => {
     await request({action:'routine',id,...routines[0],revision});
     editing = undefined;
-    selected = id;
     $('routineform').hidden = true;
-    draw();
+    chooseRoutine(id);
     note('Routine saved.');
   });
 };
@@ -188,16 +208,16 @@ $('saveplan').onclick = () => {
   const plan = pendingPlan;
   run(async () => {
     const result = await request({action:'import-routines', ...plan, revision});
-    selected = result.routineId;
     resetImport();
-    draw();
+    chooseRoutine(result.routineId);
     note(plan.routines.length === 1 ? 'Routine ready.' : plan.routines.length + '-day plan ready.');
   });
 };
-function openShare(group) {
+function openShare(group, event) {
   $('sharetext').value = formatRoutineText(group);
   $('sharestatus').textContent = '';
   $('nativeshare').hidden = !navigator.share;
+  $('sharedialog').classList.toggle('pointer-open', event.detail > 0);
   $('sharedialog').showModal();
 }
 $('nativeshare').onclick = async () => {
@@ -215,21 +235,109 @@ $('copyplan').onclick = async () => {
     $('sharestatus').textContent = 'Select and copy the plan text.';
   }
 };
-function drawTarget() {
-  const root = $('target');
-  const routine = state.routines.find(r => r.id === selected);
-  const exercise = $('exercise').value;
-  const index = routine?.exercises.indexOf(exercise);
-  const target = routine?.targets?.[index];
-  const prescription = formatTarget(target);
-  const warmup = routine?.warmups?.[index];
-  const today = day(new Date());
-  const count = prescription ? state.sets.filter(set =>
-    set.routine === selected && set.exercise === exercise && day(set.at) === today).length : 0;
-  root.textContent = [warmup && 'Warm-up', prescription && prescription + ' reps',
-    prescription && count + ' of ' + target.sets + ' sets logged today'].filter(Boolean).join(' · ');
-  root.hidden = !root.textContent;
+function quantity(value, unit) {
+  return value + ' ' + unit + (value === 1 ? '' : 's');
 }
+function renderQueue(routine, counts) {
+  const queue = $('exercisequeue');
+  queue.replaceChildren();
+  $('exercisecount').textContent = quantity(routine.exercises.length, 'exercise');
+  let workingIndex = 0;
+  for (const [index, exercise] of routine.exercises.entries()) {
+    const warmup = routine.warmups?.[index];
+    const target = routine.targets?.[index];
+    const count = counts.get(exercise) ?? 0;
+    const detail = [warmup && 'Warm-up', target && formatTarget(target) + ' reps'].filter(Boolean).join(' · ');
+    const control = button('', () => {
+      if (activeExercise === exercise) return;
+      activeExercise = exercise;
+      $('setform').reset();
+      drawTarget(routine, counts);
+      const card = $('exercisename').closest('.log-card');
+      if (card.getBoundingClientRect().top < 0) {
+        $('exercisename').focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'start' });
+      }
+    }, 'queue-button');
+    control.dataset.exercise = exercise;
+    const rank = document.createElement('span');
+    rank.className = 'queue-index';
+    rank.setAttribute('aria-hidden', 'true');
+    rank.textContent = warmup ? 'W' : String(++workingIndex).padStart(2, '0');
+    const copy = document.createElement('span');
+    copy.className = 'queue-copy';
+    const title = document.createElement('strong');
+    title.textContent = exercise;
+    copy.append(title);
+    if (detail) {
+      const meta = document.createElement('small');
+      meta.textContent = detail;
+      copy.append(meta);
+    }
+    control.append(rank, copy);
+    if (target || count) {
+      const progress = document.createElement('span');
+      progress.className = 'queue-count';
+      progress.textContent = target ? count + '/' + target.sets : String(count);
+      progress.setAttribute('aria-label', target ? count + ' of ' + quantity(target.sets, 'set') + ' logged' : quantity(count, 'set') + ' logged');
+      if (target && count >= target.sets) progress.classList.add('complete');
+      control.append(progress);
+    }
+    const item = document.createElement('li');
+    item.className = 'queue-item';
+    item.append(control);
+    queue.append(item);
+  }
+}
+function drawTarget(routine, counts) {
+  const index = routine.exercises.indexOf(activeExercise);
+  const target = routine.targets?.[index];
+  const warmup = routine.warmups?.[index];
+  const count = counts.get(activeExercise) ?? 0;
+  $('exercisename').textContent = activeExercise;
+  $('exerciseposition').textContent = (index + 1) + ' / ' + routine.exercises.length;
+  const detail = [warmup && 'Warm-up', target && formatTarget(target) + ' reps',
+    target ? count + ' of ' + quantity(target.sets, 'set') + ' logged' : count && quantity(count, 'set') + ' logged'].filter(Boolean);
+  $('target').textContent = detail.join(' · ');
+  $('target').hidden = !detail.length;
+  const pips = $('setpips');
+  pips.replaceChildren();
+  pips.hidden = !target || target.sets > 12;
+  if (!pips.hidden) {
+    for (let i = 0; i < target.sets; i++) {
+      const pip = document.createElement('span');
+      if (i < count) pip.className = 'done';
+      pips.append(pip);
+    }
+  }
+  for (const control of $('exercisequeue').querySelectorAll('button')) {
+    control.setAttribute('aria-current', control.dataset.exercise === activeExercise ? 'true' : 'false');
+  }
+}
+function drawTraining(routine, counts) {
+  $('training').hidden = !routine;
+  $('emptytrain').hidden = Boolean(routine);
+  $('routinecontrol').hidden = !routine;
+  const nameParts = routine?.name.match(/^(day\s+\d+)\s*[—–:\-]\s*(.+)$/i);
+  $('sessiontitle').textContent = nameParts?.[2] ?? routine?.name ?? 'Train';
+  $('sessionday').textContent = nameParts?.[1] ?? '';
+  $('sessionday').hidden = !nameParts;
+  if (!routine) return;
+  options($('routine'), state.routines.map(r => [r.id, r.name]), routine.id);
+  if (!routine.exercises.includes(activeExercise)) activeExercise = routine.exercises[0];
+  renderQueue(routine, counts);
+  drawTarget(routine, counts);
+}
+document.querySelectorAll('[data-adjust]').forEach(control => {
+  control.onclick = () => {
+    if (busy) return;
+    const field = $('setform').elements[control.dataset.input];
+    const delta = Number(control.dataset.adjust);
+    if (!field.value && delta < 0) return;
+    const value = Math.round(((Number(field.value) || 0) + delta) * 1000) / 1000;
+    field.value = Math.min(Number(field.max), Math.max(Number(field.min), value));
+  };
+});
 function options(el, values, value) {
   el.replaceChildren(...values.map(([id,text])=>new Option(text,id)));
   if (values.some(([id])=>id === value)) el.value = value;
@@ -239,59 +347,102 @@ function row(title, detail, value, remove) {
   const label = document.createElement('div'), strong = document.createElement('strong'), sub = document.createElement('small');
   strong.textContent = title; sub.textContent = detail; label.append(strong,sub); line.append(label);
   if (value) { const m = document.createElement('span'); m.className = 'measure'; m.textContent = value; line.append(m); }
-  if (remove) { const b = document.createElement('button'); b.textContent = 'Remove'; b.onclick = remove; line.append(b); }
+  if (remove) {
+    const control = button('Remove', remove, 'quiet');
+    control.setAttribute('aria-label', 'Remove set of ' + title);
+    line.append(control);
+  }
   return line;
 }
-function placeholder(el,text) { el.textContent = text; }
+function emptyState(title, detail, asPanel = true) {
+  const element = document.createElement('div');
+  element.className = asPanel ? 'panel empty-state' : 'empty-state';
+  const heading = document.createElement('h2');
+  const description = document.createElement('p');
+  heading.textContent = title;
+  description.textContent = detail;
+  element.append(heading, description);
+  return element;
+}
 function draw() {
-  const routine = state.routines.find(r=>r.id === selected) || state.routines[0];
+  const routine = state.routines.find(r => r.id === selected) || state.routines[0];
   selected = routine?.id;
-  $('training').hidden = !routine;
-  $('emptytrain').hidden = Boolean(routine);
   renderRoutines();
-  if (routine) {
-    options($('routine'),state.routines.map(r=>[r.id,r.name]),selected);
-    options($('exercise'),routine.exercises.map(x=>[x,x]),$('exercise').value);
-    drawTarget();
-  }
   const latest = [...state.sets].reverse();
+  const today = day(new Date());
+  const counts = new Map();
   for (const id of ['today','historylist','recordlist']) $(id).replaceChildren();
   const records = new Map();
-  let lastDay;
+  let historyDay, lastDay;
   for (const set of latest) {
-    const when = day(set.at), load = set.kg ? set.kg + ' kg' : 'Bodyweight';
-    const detail = set.reps + (set.reps === 1 ? ' rep' : ' reps') + ' · ' + load;
-    if (when !== lastDay) { const h = document.createElement('h2'); h.textContent = when; $('historylist').append(h); lastDay = when; }
-    $('historylist').append(row(set.exercise,detail,'',()=> {
+    const when = day(set.at);
+    const load = set.kg ? set.kg + ' kg' : 'Bodyweight';
+    if (when !== lastDay) {
+      const heading = document.createElement('h2');
+      heading.textContent = when;
+      historyDay = document.createElement('article');
+      historyDay.className = 'panel history-day';
+      historyDay.append(heading);
+      $('historylist').append(historyDay);
+      lastDay = when;
+    }
+    historyDay.append(row(set.exercise, load, quantity(set.reps, 'rep'), () => {
       if (confirm('Remove this set of ' + set.exercise + '?')) run(async () => {
-        await request({action:'remove',id:set.id,revision}); draw(); note('Set removed.');
+        await request({action:'remove',id:set.id,revision}); draw(); note('Set removed.', 3200);
       });
     }));
-    if (when === day(new Date()) && set.routine === selected) $('today').append(row(set.exercise,load,set.reps + ' reps'));
+    if (when === today && set.routine === selected) {
+      $('today').append(row(set.exercise, load, quantity(set.reps, 'rep')));
+      counts.set(set.exercise, (counts.get(set.exercise) ?? 0) + 1);
+    }
     const key = set.exercise.toLowerCase();
     const record = records.get(key) || {name:set.exercise,heavy:set,best:set};
     if (set.kg > record.heavy.kg || (set.kg === record.heavy.kg && set.reps > record.heavy.reps)) record.heavy = set;
     if (set.reps > record.best.reps || (set.reps === record.best.reps && set.kg > record.best.kg)) record.best = set;
     records.set(key,record);
   }
-  for (const r of Array.from(records.values()).sort((a,b)=>a.name.localeCompare(b.name))) {
-    const h = document.createElement('h2'); h.textContent = r.name; $('recordlist').append(h);
-    $('recordlist').append(row('Most reps',r.best.kg ? r.best.kg+' kg' : 'Bodyweight',r.best.reps+' reps'));
-    if (r.heavy.kg) $('recordlist').append(row('Heaviest set',r.heavy.reps+' reps',r.heavy.kg+' kg'));
+  for (const record of Array.from(records.values()).sort((a,b)=>a.name.localeCompare(b.name))) {
+    const card = document.createElement('article');
+    card.className = 'panel record-card';
+    const heading = document.createElement('h2');
+    heading.textContent = record.name;
+    card.append(heading, row('Most reps', record.best.kg ? record.best.kg + ' kg' : 'Bodyweight', quantity(record.best.reps, 'rep')));
+    if (record.heavy.kg) card.append(row('Heaviest set', quantity(record.heavy.reps, 'rep'), record.heavy.kg + ' kg'));
+    $('recordlist').append(card);
   }
-  if (!$('today').children.length) placeholder($('today'),'Your next set starts today’s log.');
-  if (!latest.length) { placeholder($('historylist'),'Log a set to start your history.'); placeholder($('recordlist'),'Your first set establishes a personal record.'); }
+  const todayCount = $('today').childElementCount;
+  $('todaycount').textContent = quantity(todayCount, 'set');
+  if (!todayCount) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-copy';
+    empty.textContent = 'Sets you log for this routine today will appear here.';
+    $('today').append(empty);
+  }
+  if (!latest.length) {
+    $('historylist').append(emptyState('No sets logged yet', 'Your completed sets will appear here by date.'));
+    $('recordlist').append(emptyState('No personal records yet', 'Log a set to establish your first record.'));
+  }
+  drawTraining(routine, counts);
 }
-$('routine').onchange = () => { selected = $('routine').value; draw(); };
-$('exercise').onchange = drawTarget;
+$('routine').onchange = () => chooseRoutine($('routine').value);
 $('setform').onsubmit = event => {
   event.preventDefault();
-  const fields = event.target.elements;
-  const data = {routine:selected,exercise:$('exercise').value,reps:Number(fields.reps.value),kg:Number(fields.kg.value)};
+  if (busy) return;
+  const fields = event.currentTarget.elements;
+  const data = {routine:selected,exercise:activeExercise,reps:Number(fields.reps.value),kg:Number(fields.kg.value)};
   const signature = JSON.stringify(data);
   if (pendingSet?.signature !== signature) pendingSet = {signature,id:crypto.randomUUID()};
+  const submit = $('logset');
+  submit.disabled = true;
+  submit.lastElementChild.textContent = 'Saving…';
   run(async () => {
-    await request({action:'set',...data,id:pendingSet.id,revision}); pendingSet = null; draw(); note('Set saved.');
+    await request({action:'set',...data,id:pendingSet.id,revision});
+    pendingSet = null;
+    draw();
+    note('Set saved.', 3200);
+  }, '').finally(() => {
+    submit.disabled = false;
+    submit.lastElementChild.textContent = 'Log set';
   });
 };
 run(async () => { try { await request(); openBook(); } catch (err) { if (err.status !== 401) throw err; signedOut(); note(); } });
