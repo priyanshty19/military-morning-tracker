@@ -1,9 +1,35 @@
 const dayHeading = /^day\s+\d+(?:\s*(?:[—–:\-]\s*|\s+).*)?$/i;
 const listMarker = /^(?:(\d{1,3})[.)]\s*|[-*•]\s+)/;
-const target = /\s+(?:[—–:\-]\s*)?(\d+)\s*[×x]\s*(\d+)(?:\s*[—–\-]\s*(\d+))?(?:\s+reps?)?\s*$/i;
+const target = /\s+(?:[—–:\-]\s*)?(\d+)\s*[×x]\s*(\d+)(?:\s*[—–\-]\s*(\d+))?(?:\s*(reps?|s|secs?|seconds?))?\s*$/i;
 const looksLikeTarget = /\s+(?:[—–:\-]\s*)?\d+\s*(?:×|x(?=\s|\d|$))/i;
 
 export const routineLimits = Object.freeze({ text: 12000, name: 80, exercises: 60, routines: 20 });
+
+const explicitMode = /\s+\[(seconds|completion|bodyweight|assisted|weight)\]$/i;
+const modes = ['seconds', 'completion', 'bodyweight', 'assisted', 'weight'];
+
+export function validMode(mode) {
+  return modes.includes(mode);
+}
+
+export function exerciseMode(name, override) {
+  if (validMode(override)) return override;
+  const label = name.toLowerCase().replace(/[–—-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/\bweighted\b/.test(label)) return 'weight';
+  if (/\bassisted\b/.test(label)) return 'assisted';
+  if (/^(?:(?:dead|active|passive|bar) hangs?|hangs?|(?:front |side |forearm |high |low )?planks?|wall sits?|(?:isometric )?holds?)$/.test(label)) return 'seconds';
+  if (/^(?:hip (?:movements?|mobility)|warm up|mobility)$/.test(label)) return 'completion';
+  if (/^(?:bodyweight\b.*|push\s?ups?|pull\s?ups?|chin\s?ups?|dips?)$/.test(label)) return 'bodyweight';
+  return 'weight';
+}
+
+export function exerciseAt(routine, index) {
+  const name = routine.exercises[index];
+  const target = routine.targets?.[index];
+  const inferred = exerciseMode(name, routine.modes?.[index]);
+  const mode = inferred === 'completion' && target ? 'bodyweight' : inferred;
+  return { mode, target, warmup: routine.warmups?.[index] };
+}
 
 export function validTarget(value) {
   return Number.isInteger(value?.sets) && value.sets >= 1 && value.sets <= 99 &&
@@ -36,7 +62,7 @@ export function parseRoutineText(text) {
       } else if (names.has(name.toLowerCase())) {
         problem(`“${name}” already appears in this import.`);
       } else {
-        current = { name, exercises: [], targets: [], warmups: [] };
+        current = { name, exercises: [], targets: [], warmups: [], modes: [] };
         routines.push(current);
         names.add(name.toLowerCase());
       }
@@ -53,8 +79,10 @@ export function parseRoutineText(text) {
     exercise = exercise.replace(warmupLabel, '');
     const match = target.exec(exercise);
     let prescription = null;
+    let unit;
     if (match) {
       prescription = { sets: Number(match[1]), min: Number(match[2]), max: Number(match[3] ?? match[2]) };
+      unit = match[4]?.toLowerCase();
       exercise = exercise.slice(0, match.index).trim();
       if (!validTarget(prescription)) {
         problem('Check the set count and rep range.');
@@ -62,6 +90,27 @@ export function parseRoutineText(text) {
       }
     } else if (looksLikeTarget.test(exercise) || /\s[—–:]\s*$/.test(exercise)) {
       problem('Use a target like “3 × 6–10” or “3 × 10”.');
+      continue;
+    }
+
+    const tag = explicitMode.exec(exercise);
+    if (tag) exercise = exercise.slice(0, tag.index).trim();
+    let mode = tag?.[1].toLowerCase();
+    if (unit && !unit.startsWith('rep')) {
+      if (mode && mode !== 'seconds') {
+        problem('A seconds target needs a timed exercise.');
+        continue;
+      }
+      mode = 'seconds';
+    } else if (unit && exerciseMode(exercise, mode) === 'seconds') {
+      if (mode) {
+        problem('Use seconds for a timed exercise.');
+        continue;
+      }
+      mode = 'bodyweight';
+    }
+    if (mode === 'completion' && prescription) {
+      problem('A completion-only exercise cannot have a set and rep target.');
       continue;
     }
 
@@ -80,6 +129,7 @@ export function parseRoutineText(text) {
     current.exercises.push(exercise);
     current.targets.push(prescription);
     current.warmups.push(warmup);
+    current.modes.push(mode ?? null);
   }
   for (const routine of routines) {
     if (!routine.exercises.length) errors.push(`Add at least one exercise to “${routine.name}”.`);
@@ -98,8 +148,10 @@ export function formatRoutineText(routines) {
     const heading = dayHeading.test(routine.name) ? routine.name : `# ${routine.name}`;
     let number = 0;
     const exercises = routine.exercises.map((exercise, index) => {
-      const prescription = formatTarget(routine.targets?.[index]);
-      return `${routine.warmups?.[index] ? 0 : ++number}. ${exercise}${prescription ? ` — ${prescription}` : ''}`;
+      const { mode, target, warmup } = exerciseAt(routine, index);
+      const prescription = formatTarget(target);
+      const changed = mode !== exerciseMode(exercise) && routine.modes?.[index] && !(mode === 'seconds' && prescription);
+      return `${warmup ? 0 : ++number}. ${exercise}${changed ? ` [${mode}]` : ''}${prescription ? ` — ${prescription}${mode === 'seconds' ? ' sec' : ''}` : ''}`;
     });
     return [heading, ...exercises].join('\n');
   }).join('\n\n');

@@ -1,8 +1,9 @@
-import { formatRoutineText, formatTarget, parseRoutineText } from './routines.js';
+import { exerciseAt, formatRoutineText, formatTarget, parseRoutineText } from './routines.js';
 
 const $ = id => document.getElementById(id);
 let state, revision, editing, selected, activeExercise, pendingSet, pendingPlan;
 let busy = false;
+let logMode = 'weight';
 let statusTimer;
 const day = date => new Date(date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 $('date').textContent = day(new Date());
@@ -193,7 +194,7 @@ $('importform').onsubmit = event => {
     routine.exercises.forEach((exercise, index) => {
       const item = document.createElement('li');
       const detail = document.createElement('small');
-      detail.textContent = [routine.warmups[index] && 'Warm-up', formatTarget(routine.targets[index])].filter(Boolean).join(' · ');
+      detail.textContent = exerciseDetail(exerciseAt(routine, index));
       item.append(exercise, detail);
       exercises.append(item);
     });
@@ -238,16 +239,50 @@ $('copyplan').onclick = async () => {
 function quantity(value, unit) {
   return value + ' ' + unit + (value === 1 ? '' : 's');
 }
+function exerciseDetail({ mode, target, warmup }) {
+  const unit = mode === 'seconds' ? 'sec' : 'reps';
+  const kind = { seconds: 'Timed hold', completion: 'Completion', assisted: 'Assistance', bodyweight: 'Bodyweight' }[mode];
+  return [warmup && 'Warm-up', target && formatTarget(target) + ' ' + unit, kind].filter(Boolean).join(' · ');
+}
+function logLabel() {
+  return logMode === 'completion' ? 'Mark complete' : logMode === 'seconds' ? 'Log hold' : 'Log set';
+}
+function showMetrics(mode) {
+  logMode = mode;
+  const timed = mode === 'seconds';
+  const completion = mode === 'completion';
+  const assisted = mode === 'assisted';
+  const load = assisted || mode === 'weight';
+  const reps = !timed && !completion;
+  for (const [field, visible] of [['reps', reps], ['kg', load], ['seconds', timed]]) {
+    $(field + 'metric').hidden = !visible;
+    $('setform').elements[field].disabled = !visible;
+  }
+  $('metrics').hidden = completion;
+  $('metrics').classList.toggle('single-metric', !load);
+  $('loadlabel').textContent = assisted ? 'Assistance (kg)' : 'Weight (kg)';
+  $('lessload').setAttribute('aria-label', assisted ? 'Decrease assistance' : 'Decrease weight');
+  $('moreload').setAttribute('aria-label', assisted ? 'Increase assistance' : 'Increase weight');
+  $('weighthint').hidden = !load;
+  $('weighthint').textContent = assisted ? 'Enter the assistance setting in kg if known.' : 'Leave weight blank for bodyweight.';
+  $('logaction').textContent = completion ? 'Warm-up check-in' : timed ? 'Log a hold' : 'Log a set';
+  if (!$('logset').disabled) $('logset').lastElementChild.textContent = logLabel();
+}
+function countDescription(count, mode) {
+  if (!count) return '';
+  if (mode === 'completion') return 'Completed today';
+  return quantity(count, mode === 'seconds' ? 'hold' : 'set') + ' logged';
+}
 function renderQueue(routine, counts) {
   const queue = $('exercisequeue');
   queue.replaceChildren();
   $('exercisecount').textContent = quantity(routine.exercises.length, 'exercise');
   let workingIndex = 0;
   for (const [index, exercise] of routine.exercises.entries()) {
-    const warmup = routine.warmups?.[index];
-    const target = routine.targets?.[index];
+    const info = exerciseAt(routine, index);
+    const { mode, target, warmup } = info;
     const count = counts.get(exercise) ?? 0;
-    const detail = [warmup && 'Warm-up', target && formatTarget(target) + ' reps'].filter(Boolean).join(' · ');
+    const detail = exerciseDetail(info);
     const control = button('', () => {
       if (activeExercise === exercise) return;
       activeExercise = exercise;
@@ -278,8 +313,8 @@ function renderQueue(routine, counts) {
     if (target || count) {
       const progress = document.createElement('span');
       progress.className = 'queue-count';
-      progress.textContent = target ? count + '/' + target.sets : String(count);
-      progress.setAttribute('aria-label', target ? count + ' of ' + quantity(target.sets, 'set') + ' logged' : quantity(count, 'set') + ' logged');
+      progress.textContent = target ? count + '/' + target.sets : mode === 'completion' ? 'Done' : String(count);
+      progress.setAttribute('aria-label', target ? count + ' of ' + quantity(target.sets, mode === 'seconds' ? 'hold' : 'set') + ' logged' : countDescription(count, mode));
       if (target && count >= target.sets) progress.classList.add('complete');
       control.append(progress);
     }
@@ -291,13 +326,13 @@ function renderQueue(routine, counts) {
 }
 function drawTarget(routine, counts) {
   const index = routine.exercises.indexOf(activeExercise);
-  const target = routine.targets?.[index];
-  const warmup = routine.warmups?.[index];
+  const info = exerciseAt(routine, index);
+  const { mode, target } = info;
+  showMetrics(mode);
   const count = counts.get(activeExercise) ?? 0;
   $('exercisename').textContent = activeExercise;
   $('exerciseposition').textContent = (index + 1) + ' / ' + routine.exercises.length;
-  const detail = [warmup && 'Warm-up', target && formatTarget(target) + ' reps',
-    target ? count + ' of ' + quantity(target.sets, 'set') + ' logged' : count && quantity(count, 'set') + ' logged'].filter(Boolean);
+  const detail = [exerciseDetail(info), target ? count + ' of ' + quantity(target.sets, mode === 'seconds' ? 'hold' : 'set') + ' logged' : countDescription(count, mode)].filter(Boolean);
   $('target').textContent = detail.join(' · ');
   $('target').hidden = !detail.length;
   const pips = $('setpips');
@@ -333,7 +368,7 @@ document.querySelectorAll('[data-adjust]').forEach(control => {
     if (busy) return;
     const field = $('setform').elements[control.dataset.input];
     const delta = Number(control.dataset.adjust);
-    if (!field.value && delta < 0) return;
+    if (field.disabled || (!field.value && delta < 0)) return;
     const value = Math.round(((Number(field.value) || 0) + delta) * 1000) / 1000;
     field.value = Math.min(Number(field.max), Math.max(Number(field.min), value));
   };
@@ -364,6 +399,55 @@ function emptyState(title, detail, asPanel = true) {
   element.append(heading, description);
   return element;
 }
+function describeEntry(set) {
+  if (set.mode === 'seconds') return ['Timed hold', set.seconds + ' sec'];
+  if (set.mode === 'completion') return ['Warm-up', 'Completed'];
+  if (set.mode === 'assisted') {
+    const help = set.assistanceKg === null ? 'Assistance unspecified' : set.assistanceKg + ' kg assistance';
+    return [help, quantity(set.reps, 'rep')];
+  }
+  return [set.kg ? set.kg + ' kg' : 'Bodyweight', quantity(set.reps, 'rep')];
+}
+function updateRecords(records, set) {
+  if (set.mode === 'completion') return;
+  // Time, assistance and reps/load are separate comparisons; legacy entries keep their recorded units.
+  const mode = set.mode === 'bodyweight' ? 'weight' : set.mode || 'weight';
+  const key = set.exercise.toLowerCase() + ':' + mode;
+  const record = records.get(key) || { name: set.exercise, mode, best: set, other: null };
+  if (mode === 'seconds') {
+    if (set.seconds > record.best.seconds) record.best = set;
+  } else if (mode === 'assisted') {
+    if (set.reps > record.best.reps || (set.reps === record.best.reps &&
+        (set.assistanceKg ?? Infinity) < (record.best.assistanceKg ?? Infinity))) record.best = set;
+    if (set.assistanceKg !== null && (!record.other || set.assistanceKg < record.other.assistanceKg ||
+        (set.assistanceKg === record.other.assistanceKg && set.reps > record.other.reps))) record.other = set;
+  } else {
+    if (set.reps > record.best.reps || (set.reps === record.best.reps && (set.kg ?? 0) > (record.best.kg ?? 0))) record.best = set;
+    if (set.kg && (!record.other || set.kg > record.other.kg ||
+        (set.kg === record.other.kg && set.reps > record.other.reps))) record.other = set;
+  }
+  records.set(key, record);
+}
+function recordCard(record) {
+  const { name, mode, best, other } = record;
+  const card = document.createElement('article');
+  card.className = 'panel record-card';
+  const heading = document.createElement('h2');
+  heading.textContent = name;
+  card.append(heading);
+  if (mode === 'seconds') {
+    card.append(row('Longest hold', 'Duration', best.seconds + ' sec'));
+  } else {
+    const [detail, metric] = describeEntry(best);
+    card.append(row('Most reps', detail, metric));
+    if (other) {
+      const assisted = mode === 'assisted';
+      const load = assisted ? other.assistanceKg : other.kg;
+      card.append(row(assisted ? 'Least assistance' : 'Heaviest set', quantity(other.reps, 'rep'), load + ' kg'));
+    }
+  }
+  return card;
+}
 function draw() {
   const routine = state.routines.find(r => r.id === selected) || state.routines[0];
   selected = routine?.id;
@@ -371,12 +455,13 @@ function draw() {
   const latest = [...state.sets].reverse();
   const today = day(new Date());
   const counts = new Map();
+  const modes = new Map(routine?.exercises.map((name, index) => [name, exerciseAt(routine, index).mode]));
   for (const id of ['today','historylist','recordlist']) $(id).replaceChildren();
   const records = new Map();
   let historyDay, lastDay;
   for (const set of latest) {
     const when = day(set.at);
-    const load = set.kg ? set.kg + ' kg' : 'Bodyweight';
+    const [detail, metric] = describeEntry(set);
     if (when !== lastDay) {
       const heading = document.createElement('h2');
       heading.textContent = when;
@@ -386,42 +471,36 @@ function draw() {
       $('historylist').append(historyDay);
       lastDay = when;
     }
-    historyDay.append(row(set.exercise, load, quantity(set.reps, 'rep'), () => {
+    historyDay.append(row(set.exercise, detail, metric, () => {
       if (confirm('Remove this set of ' + set.exercise + '?')) run(async () => {
         await request({action:'remove',id:set.id,revision}); draw(); note('Set removed.', 3200);
       });
     }));
     if (when === today && set.routine === selected) {
-      $('today').append(row(set.exercise, load, quantity(set.reps, 'rep')));
-      counts.set(set.exercise, (counts.get(set.exercise) ?? 0) + 1);
+      $('today').append(row(set.exercise, detail, metric));
+      const currentMode = modes.get(set.exercise);
+      const loggedMode = set.mode ?? 'weight';
+      if (currentMode === loggedMode || (currentMode === 'bodyweight' && !set.mode && set.kg === 0)) {
+        counts.set(set.exercise, (counts.get(set.exercise) ?? 0) + 1);
+      }
     }
-    const key = set.exercise.toLowerCase();
-    const record = records.get(key) || {name:set.exercise,heavy:set,best:set};
-    if (set.kg > record.heavy.kg || (set.kg === record.heavy.kg && set.reps > record.heavy.reps)) record.heavy = set;
-    if (set.reps > record.best.reps || (set.reps === record.best.reps && set.kg > record.best.kg)) record.best = set;
-    records.set(key,record);
+    updateRecords(records, set);
   }
-  for (const record of Array.from(records.values()).sort((a,b)=>a.name.localeCompare(b.name))) {
-    const card = document.createElement('article');
-    card.className = 'panel record-card';
-    const heading = document.createElement('h2');
-    heading.textContent = record.name;
-    card.append(heading, row('Most reps', record.best.kg ? record.best.kg + ' kg' : 'Bodyweight', quantity(record.best.reps, 'rep')));
-    if (record.heavy.kg) card.append(row('Heaviest set', quantity(record.heavy.reps, 'rep'), record.heavy.kg + ' kg'));
-    $('recordlist').append(card);
+  for (const record of Array.from(records.values()).sort((a, b) => a.name.localeCompare(b.name))) {
+    $('recordlist').append(recordCard(record));
   }
   const todayCount = $('today').childElementCount;
-  $('todaycount').textContent = quantity(todayCount, 'set');
+  $('todaycount').textContent = todayCount + (todayCount === 1 ? ' entry' : ' entries');
   if (!todayCount) {
     const empty = document.createElement('p');
     empty.className = 'empty-copy';
-    empty.textContent = 'Sets you log for this routine today will appear here.';
+    empty.textContent = 'Your logged sets, holds, and warm-ups will appear here.';
     $('today').append(empty);
   }
   if (!latest.length) {
     $('historylist').append(emptyState('No sets logged yet', 'Your completed sets will appear here by date.'));
-    $('recordlist').append(emptyState('No personal records yet', 'Log a set to establish your first record.'));
   }
+  if (!records.size) $('recordlist').append(emptyState('No personal records yet', 'Log a set or hold to establish your first record.'));
   drawTraining(routine, counts);
 }
 $('routine').onchange = () => chooseRoutine($('routine').value);
@@ -429,7 +508,12 @@ $('setform').onsubmit = event => {
   event.preventDefault();
   if (busy) return;
   const fields = event.currentTarget.elements;
-  const data = {routine:selected,exercise:activeExercise,reps:Number(fields.reps.value),kg:Number(fields.kg.value)};
+  const mode = logMode;
+  const data = { routine: selected, exercise: activeExercise, mode };
+  if (!fields.reps.disabled) data.reps = Number(fields.reps.value);
+  if (!fields.seconds.disabled) data.seconds = Number(fields.seconds.value);
+  if (mode === 'weight') data.kg = Number(fields.kg.value);
+  if (mode === 'assisted') data.assistanceKg = fields.kg.value === '' ? null : Number(fields.kg.value);
   const signature = JSON.stringify(data);
   if (pendingSet?.signature !== signature) pendingSet = {signature,id:crypto.randomUUID()};
   const submit = $('logset');
@@ -439,10 +523,10 @@ $('setform').onsubmit = event => {
     await request({action:'set',...data,id:pendingSet.id,revision});
     pendingSet = null;
     draw();
-    note('Set saved.', 3200);
+    note(mode === 'seconds' ? 'Hold saved.' : mode === 'completion' ? 'Warm-up complete.' : 'Set saved.', 3200);
   }, '').finally(() => {
     submit.disabled = false;
-    submit.lastElementChild.textContent = 'Log set';
+    submit.lastElementChild.textContent = logLabel();
   });
 };
 run(async () => { try { await request(); openBook(); } catch (err) { if (err.status !== 401) throw err; signedOut(); note(); } });

@@ -71,14 +71,15 @@
         <div id="training" hidden>
           <div class="session-grid">
             <article class="log-card" aria-labelledby="exercisename">
-              <p class="eyebrow log-topline">Log a set <span id="exerciseposition"></span></p>
+              <p class="eyebrow log-topline"><span id="logaction">Log a set</span><span id="exerciseposition"></span></p>
               <h2 class="exercise-name" id="exercisename" tabindex="-1" aria-live="polite"></h2>
               <p id="target" class="target" hidden></p>
               <div id="setpips" class="set-pips" aria-hidden="true" hidden></div>
               <form id="setform">
-                <div class="metric-grid">
-                  <div class="metric"><label class="metric-label" for="input-reps">Reps</label><div class="stepper"><button type="button" data-adjust="-1" data-input="reps" aria-label="Decrease reps">−</button><input id="input-reps" name="reps" type="number" min="1" max="9999" placeholder="0" inputmode="numeric" required><button type="button" data-adjust="1" data-input="reps" aria-label="Increase reps">+</button></div></div>
-                  <div class="metric"><label class="metric-label" for="input-kg">Weight (kg)</label><div class="stepper"><button type="button" data-adjust="-2.5" data-input="kg" aria-label="Decrease weight">−</button><input id="input-kg" name="kg" type="number" min="0" max="2000" placeholder="0" inputmode="decimal" step="any" aria-describedby="weighthint"><button type="button" data-adjust="2.5" data-input="kg" aria-label="Increase weight">+</button></div></div>
+                <div class="metric-grid" id="metrics">
+                  <div class="metric" id="repsmetric"><label class="metric-label" for="input-reps">Reps</label><div class="stepper"><button type="button" data-adjust="-1" data-input="reps" aria-label="Decrease reps">−</button><input id="input-reps" name="reps" type="number" min="1" max="9999" placeholder="0" inputmode="numeric" required><button type="button" data-adjust="1" data-input="reps" aria-label="Increase reps">+</button></div></div>
+                  <div class="metric" id="kgmetric"><label class="metric-label" id="loadlabel" for="input-kg">Weight (kg)</label><div class="stepper"><button type="button" data-adjust="-2.5" data-input="kg" id="lessload" aria-label="Decrease weight">−</button><input id="input-kg" name="kg" type="number" min="0" max="2000" placeholder="0" inputmode="decimal" step="any" aria-describedby="weighthint"><button type="button" data-adjust="2.5" data-input="kg" id="moreload" aria-label="Increase weight">+</button></div></div>
+                  <div class="metric" id="secondsmetric" hidden><label class="metric-label" for="input-seconds">Duration (seconds)</label><div class="stepper"><button type="button" data-adjust="-5" data-input="seconds" aria-label="Decrease duration by 5 seconds">−</button><input id="input-seconds" name="seconds" type="number" min="1" max="9999" placeholder="0" inputmode="numeric" required disabled><button type="button" data-adjust="5" data-input="seconds" aria-label="Increase duration by 5 seconds">+</button></div></div>
                 </div>
                 <small class="form-hint" id="weighthint">Leave weight blank for bodyweight.</small>
                 <button class="log-button" id="logset"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg><span>Log set</span></button>
@@ -91,7 +92,7 @@
             </article>
 
             <article class="panel today-card" aria-labelledby="todaytitle">
-              <header class="card-header"><h2 id="todaytitle">Today’s sets</h2><span id="todaycount" class="eyebrow"></span></header>
+              <header class="card-header"><h2 id="todaytitle">Today’s log</h2><span id="todaycount" class="eyebrow"></span></header>
               <div id="today"></div>
             </article>
           </div>
@@ -122,7 +123,7 @@
           <h2 id="editorTitle">Create a routine</h2>
           <label>Routine name<input name="name" maxlength="80" placeholder="Upper body" required></label>
           <label>Exercises · one per line<textarea name="exercises" rows="5" required placeholder="Bench press&#10;Pull-up&#10;Overhead press — 3 × 8–12"></textarea></label>
-          <small class="form-hint">Optional targets use sets × reps. Start a line with 0. to mark a warm-up.</small>
+          <small class="form-hint">Use sets × reps or add sec for timed targets. Start a line with 0. to mark a warm-up. To override the logging type, add [seconds], [bodyweight], [assisted], [weight], or [completion] after the exercise name.</small>
           <div class="actions"><button class="primary">Save routine</button><button type="button" class="secondary" id="cancel">Cancel</button></div>
         </form>
       </section>

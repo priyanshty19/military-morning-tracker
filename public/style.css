@@ -579,3 +579,6 @@ dialog .card-header form, dialog .close-dialog, dialog .card-header h2 { margin:
   .app-shell { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   .auth-layout { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 }
+
+.metric-grid.single-metric { grid-template-columns: minmax(0, 1fr); }
+.single-metric .stepper { grid-template-columns: minmax(44px, 1fr) minmax(44px, 2fr) minmax(44px, 1fr); }

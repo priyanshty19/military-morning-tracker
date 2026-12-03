@@ -1,6 +1,6 @@
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
 import { createHash, randomBytes } from 'node:crypto';
-import { formatRoutineText, routineLimits, validTarget } from '../public/routines.js';
+import { exerciseAt, formatRoutineText, routineLimits, validMode, validTarget } from '../public/routines.js';
 
 const cookie = '__Host-reveille';
 const keyPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -19,10 +19,12 @@ function cleanRoutine(input) {
       input.exercises.some(x => typeof x !== 'string' || !x.trim() || x.length > routineLimits.name || /[\r\n]/.test(x))) return null;
 
   const exercises = input.exercises.map(x => x.trim());
-  const { targets = exercises.map(() => null), warmups = exercises.map(() => false) } = input;
+  const { targets = exercises.map(() => null), warmups = exercises.map(() => false), modes = exercises.map(() => null) } = input;
   if (!Array.isArray(targets) || targets.length !== exercises.length ||
       !Array.isArray(warmups) || warmups.length !== exercises.length ||
-      warmups.some(value => typeof value !== 'boolean')) return null;
+      warmups.some(value => typeof value !== 'boolean') ||
+      !Array.isArray(modes) || modes.length !== exercises.length ||
+      modes.some((value, index) => value !== null && (!validMode(value) || (value === 'completion' && targets[index])))) return null;
 
   if (targets.some(target => target !== null && !validTarget(target))) return null;
 
@@ -33,7 +35,8 @@ function cleanRoutine(input) {
     targets: targets.filter((_, i) => first[i]).map(target => target && ({
       sets: target.sets, min: target.min, max: target.max
     })),
-    warmups: warmups.filter((_, i) => first[i])
+    warmups: warmups.filter((_, i) => first[i]),
+    modes: modes.filter((_, i) => first[i])
   };
 }
 function saveImport(state, body) {
@@ -56,6 +59,30 @@ function saveImport(state, body) {
   state.routines.push(...routines.map(routine => ({ ...routine, programId: body.programId })));
   return { routineId: routines[0].id };
 }
+function validReps(reps) {
+  return Number.isInteger(reps) && reps >= 1 && reps <= 9999;
+}
+function validKg(kg) {
+  return Number.isFinite(kg) && kg >= 0 && kg <= 2000;
+}
+function setMetrics(body, mode) {
+  const { reps, kg, seconds, assistanceKg } = body;
+  if ((body.mode ?? 'weight') !== mode) return null;
+  if (mode === 'seconds') {
+    return reps === undefined && kg === undefined && assistanceKg === undefined &&
+      Number.isInteger(seconds) && seconds >= 1 && seconds <= 9999 ? { mode, seconds } : null;
+  }
+  if (mode === 'completion') {
+    return [reps, kg, seconds, assistanceKg].every(value => value === undefined) ? { mode } : null;
+  }
+  if (!validReps(reps) || seconds !== undefined) return null;
+  if (mode === 'assisted') {
+    return kg === undefined && (assistanceKg === null || validKg(assistanceKg)) ? { mode, reps, assistanceKg } : null;
+  }
+  if (assistanceKg !== undefined) return null;
+  if (mode === 'bodyweight') return kg === undefined ? { mode, reps } : null;
+  return validKg(kg) ? { reps, kg } : null;
+}
 function apply(state, body) {
   if (body.action === 'import-routines') return saveImport(state, body);
   if (body.action === 'routine') {
@@ -71,10 +98,12 @@ function apply(state, body) {
   }
   if (body.action === 'set') {
     const routine = state.routines.find(x => x.id === body.routine);
-    if (!idPattern.test(body.id) || !routine?.exercises.includes(body.exercise) || !Number.isInteger(body.reps) ||
-      body.reps < 1 || body.reps > 9999 || !Number.isFinite(body.kg) || body.kg < 0 || body.kg > 2000) return false;
-    if (!state.sets.some(x => x.id === body.id)) state.sets.push({id: body.id, routine: routine.id, exercise: body.exercise,
-      reps: body.reps, kg: body.kg, at: new Date().toISOString()});
+    const index = routine?.exercises.indexOf(body.exercise) ?? -1;
+    if (typeof body.id !== 'string' || !idPattern.test(body.id) || index < 0) return false;
+    if (state.sets.some(x => x.id === body.id)) return { unchanged: true };
+    const metrics = setMetrics(body, exerciseAt(routine, index).mode);
+    if (!metrics) return false;
+    state.sets.push({ id: body.id, routine: routine.id, exercise: body.exercise, ...metrics, at: new Date().toISOString() });
     return true;
   }
   if (body.action === 'remove' && idPattern.test(body.id)) {
@@ -121,7 +150,7 @@ export default async function handler(req, res) {
     if (!post || login) return res.json({state, revision:blob.blob.etag});
     if (body.revision !== blob.blob.etag) return error(409,'Your log changed on another device. Review it and save again.');
     const result = apply(state,body);
-    if (!result) return error(400,'Check the routine, reps and weight before saving.');
+    if (!result) return error(400,'Check the exercise and its logging units before saving.');
     const { routineId, unchanged } = result;
     if (unchanged) return res.json({ state, revision: blob.blob.etag, routineId });
     const saved = await put(path,JSON.stringify(state),{...options,allowOverwrite:true,ifMatch:blob.blob.etag});
