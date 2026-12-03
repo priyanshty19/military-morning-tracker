@@ -2,9 +2,10 @@ import { closeHealth, openHealth, resetHealth } from './health.js';
 import { exerciseAt, formatRoutineText, formatTarget, parseRoutineText } from './routines.js';
 
 const $ = id => document.getElementById(id);
-const healthTab = document.querySelector('[data-tab="health"]');
 let state, revision, editing, selected, activeExercise, pendingSet, pendingPlan;
 let busy = false;
+let healthAllowed = false;
+let openHealthAfterSignIn = false;
 let logMode = 'weight';
 let statusTimer;
 const day = date => new Date(date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
@@ -34,11 +35,13 @@ async function run(fn, pending = 'Working…') {
   } finally { busy = false; document.body.removeAttribute('aria-busy'); }
 }
 function setHealthAvailable(enabled) {
-  healthTab.hidden = !enabled;
-  healthTab.parentElement.classList.toggle('has-health', enabled);
+  healthAllowed = enabled;
+  $('health-diary').hidden = !enabled;
+  $('health-signin-panel').hidden = enabled;
 }
 function signedOut() {
   resetHealth();
+  openHealthAfterSignIn = false;
   setHealthAvailable(false);
   state = null; selected = null; activeExercise = null; pendingSet = null;
   $('setform').reset();
@@ -55,17 +58,19 @@ function openBook({ healthEnabled = false } = {}) {
   $('book').hidden = false;
   editing = undefined; $('routineform').hidden = true;
   resetImport();
-  tab('train'); draw(); note();
+  const destination = openHealthAfterSignIn && healthAllowed ? 'health' : 'train';
+  openHealthAfterSignIn = false;
+  tab(destination); draw(); note();
 }
 function tab(name, focus = false) {
-  if (name === 'health' && healthTab.hidden) return;
   for (const el of document.querySelectorAll('[data-tab]')) {
     const active = el.dataset.tab === name;
     el.setAttribute('aria-current',active ? 'page' : 'false'); $(el.dataset.tab).hidden = !active;
   }
-  if (name === 'health') openHealth();
+  if (name === 'health' && healthAllowed) openHealth();
   else closeHealth();
-  if (focus) $(name).querySelector('h1')?.focus();
+  const visibleView = name === 'health' ? $(healthAllowed ? 'health-diary' : 'health-signin-panel') : $(name);
+  if (focus) visibleView.querySelector('h1')?.focus();
 }
 document.querySelectorAll('[data-tab]').forEach(el => el.onclick = () => tab(el.dataset.tab, true));
 $('mobilelogin').onsubmit = event => {
@@ -82,6 +87,13 @@ $('login').onsubmit = event => {
 };
 document.querySelectorAll('[data-signout]').forEach(control => {
   control.onclick = () => run(async () => { await request({action:'logout'}); signedOut(); note(); });
+});
+$('health-signin').onclick = () => run(async () => {
+  await request({action:'logout'});
+  signedOut();
+  openHealthAfterSignIn = true;
+  $('mobilelogin').elements.phone.focus();
+  note();
 });
 function button(label, onClick, className = '') {
   const element = document.createElement('button');

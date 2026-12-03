@@ -584,7 +584,7 @@ function renderBody() {
 }
 
 function mount() {
-  root = document.getElementById('health');
+  root = document.getElementById('health-diary');
   root.innerHTML = healthMarkup;
   root.querySelectorAll('[data-health-pane]').forEach(control =>
     control.addEventListener('click', () => pane(control.dataset.healthPane)));
