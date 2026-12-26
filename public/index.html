@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f1f3f8">
+  <meta name="theme-color" content="#f3f5f9">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Reveille">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon.png">
   <link rel="icon" href="/icon.png">
+  <link rel="preload" href="/barlow-condensed.woff2" as="font" type="font/woff2" crossorigin>
   <title>Reveille · Training log</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/health.css">
@@ -17,15 +18,15 @@
 <body>
   <section id="welcome" class="auth-layout" hidden>
     <div class="auth-card">
-      <div class="brand"><span class="brand-mark"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4h4l-5 16H2L7 4zm7 0h4l-5 16H9l5-16zm7 0h4l-5 16h-4l5-16z"/></svg></span><span class="brand-name">Reveille</span></div>
+      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4h4l-5 16H2L7 4zm7 0h4l-5 16H9l5-16zm7 0h4l-5 16h-4l5-16z"/></svg></span><span class="brand-name">Reveille</span></div>
       <div class="auth-content">
-        <h1>Training log.</h1>
-        <p>Sign in to see your routines, sets and records.</p>
+        <h1>Welcome back</h1>
+        <p>Sign in to your training and health log.</p>
         <form id="mobilelogin">
           <label>Mobile number<input name="phone" type="tel" autocomplete="tel" placeholder="10-digit mobile number" maxlength="24" required></label>
           <label>Test code<input name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" minlength="4" maxlength="4" placeholder="4-digit code" required></label>
-          <small class="form-hint">Use your assigned test code. SMS delivery is off.</small>
-          <button class="primary">Sign in</button>
+          <small class="form-hint">Use your test code. SMS delivery is off.</small>
+          <button class="primary">Sign in <svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
         </form>
         <details class="auth-key">
           <summary>Use an existing sign-in key</summary>
@@ -41,28 +42,30 @@
 
   <div id="book" class="app-shell" hidden>
     <aside class="app-rail">
-      <div class="brand"><span class="brand-mark"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4h4l-5 16H2L7 4zm7 0h4l-5 16H9l5-16zm7 0h4l-5 16h-4l5-16z"/></svg></span><span class="brand-name">Reveille</span></div>
-      <nav class="app-nav has-goku" aria-label="Training log views">
-        <button type="button" data-tab="train"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4m3-7v10m12-10v10m3-7v4M6 12h12"/></svg><span>Train</span></button>
+      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4h4l-5 16H2L7 4zm7 0h4l-5 16H9l5-16zm7 0h4l-5 16h-4l5-16z"/></svg></span><span class="brand-name">Reveille</span></div>
+      <nav class="app-nav has-goku" aria-label="Main navigation">
+        <button type="button" data-tab="train"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10v4m3-8v12m3-10v8M16 8v8m3-10v12m3-8v4M8 12h8"/></svg><span>Train</span></button>
         <button type="button" data-tab="routines"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg><span>Routines</span></button>
-        <button type="button" data-tab="history"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 1.5"/></svg><span>History</span></button>
-        <button type="button" data-tab="records"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M7 16v-4m5 4V8m5 8V4"/></svg><span>Records</span></button>
-        <button type="button" data-tab="health"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h5l2-5 4 10 2-5h5"/><rect x="2" y="3" width="20" height="18" rx="5"/></svg><span>Health</span></button>
-        <button type="button" data-tab="goku"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg><span>Goku</span></button>
+        <button type="button" data-tab="history"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v5h5M3.3 10a9 9 0 1 1 1.4 7.3M12 7.5v5l3 1.8"/></svg><span>History</span></button>
+        <button type="button" data-tab="records"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v4c0 4-2 7-6 7s-6-3-6-7zM6 6H3v1c0 3 1 5 4.5 5M18 6h3v1c0 3-1 5-4.5 5M12 15v5M8 21h8"/></svg><span>Records</span></button>
+        <button type="button" data-tab="health"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13a6 6 0 0 1 8.5-8 6 6 0 0 1 8.5 8L12 21zM5 12h4l2-4 2.5 8 2-4h3"/></svg><span>Health</span></button>
+        <button type="button" data-tab="goku"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M7 10v2m3-4v6m4-5v4m3-3v2"/></svg><span>Goku</span></button>
       </nav>
       <div class="rail-footer"><button type="button" class="quiet" data-signout><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m3-4 4-4-4-4m4 4H8"/></svg><span>Sign out</span></button></div>
     </aside>
 
-    <header class="mobile-top"><div class="brand"><span class="brand-mark"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4h4l-5 16H2L7 4zm7 0h4l-5 16H9l5-16zm7 0h4l-5 16h-4l5-16z"/></svg></span><span class="brand-name">Reveille</span></div><button type="button" class="quiet" data-signout aria-label="Sign out"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m3-4 4-4-4-4m4 4H8"/></svg></button></header>
+    <header class="mobile-top"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4h4l-5 16H2L7 4zm7 0h4l-5 16H9l5-16zm7 0h4l-5 16h-4l5-16z"/></svg></span><span class="brand-name">Reveille</span></div><button type="button" class="quiet" data-signout aria-label="Sign out"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m3-4 4-4-4-4m4 4H8"/></svg></button></header>
 
     <main class="app-main">
       <section id="train" aria-labelledby="sessiontitle">
         <header class="view-header session-header">
-          <div class="session-title">
-            <p class="eyebrow"><span id="date"></span><span id="sessionday" hidden></span></p>
-            <h1 id="sessiontitle" tabindex="-1">Train</h1>
-          </div>
-          <label class="routine-control" id="routinecontrol" hidden>Routine<select id="routine"></select></label>
+          <p class="session-date"><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 3v4m10-4v4M3 10h18"/></svg><span id="date"></span></p>
+          <h1 id="sessiontitle" tabindex="-1">Train</h1>
+          <label class="routine-control" id="routinecontrol" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4-9-4zm0 5 9 4 9-4M3 17l9 4 9-4"/></svg>
+            <span id="sessionday" aria-hidden="true"></span><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            <select aria-label="Routine" id="routine"></select>
+          </label>
         </header>
 
         <div id="emptytrain" class="panel empty-state" hidden>
@@ -73,11 +76,13 @@
 
         <div id="training" hidden>
           <div class="session-grid">
-            <article class="log-card" aria-labelledby="exercisename">
-              <p class="eyebrow log-topline"><span id="logaction">Log a set</span><span id="exerciseposition"></span></p>
-              <h2 class="exercise-name" id="exercisename" tabindex="-1" aria-live="polite"></h2>
-              <p id="target" class="target" hidden></p>
-              <div id="setpips" class="set-pips" aria-hidden="true" hidden></div>
+            <article id="logger" class="log-card" aria-labelledby="exercisename">
+              <div class="exercise-overview">
+                <p class="eyebrow log-topline"><span id="exerciseposition"></span></p>
+                <h2 class="exercise-name" id="exercisename" tabindex="-1" aria-live="polite"></h2>
+                <p id="target" class="target" hidden></p>
+                <div id="setpips" class="set-pips" aria-hidden="true" hidden></div>
+              </div>
               <form id="setform">
                 <div class="metric-grid" id="metrics">
                   <div class="metric" id="repsmetric"><label class="metric-label" for="input-reps">Reps</label><div class="stepper"><button type="button" data-adjust="-1" data-input="reps" aria-label="Decrease reps">−</button><input id="input-reps" name="reps" type="number" min="1" max="9999" placeholder="0" inputmode="numeric" required><button type="button" data-adjust="1" data-input="reps" aria-label="Increase reps">+</button></div></div>
@@ -85,17 +90,22 @@
                   <div class="metric" id="secondsmetric" hidden><label class="metric-label" for="input-seconds">Duration (seconds)</label><div class="stepper"><button type="button" data-adjust="-5" data-input="seconds" aria-label="Decrease duration by 5 seconds">−</button><input id="input-seconds" name="seconds" type="number" min="1" max="9999" placeholder="0" inputmode="numeric" required disabled><button type="button" data-adjust="5" data-input="seconds" aria-label="Increase duration by 5 seconds">+</button></div></div>
                 </div>
                 <small class="form-hint" id="weighthint">Leave weight blank for bodyweight.</small>
-                <button class="log-button" id="logset"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg><span>Log set</span></button>
+                <button class="log-button" id="logset"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12 5 5L20 6.5"/></svg><span>Log set</span></button>
               </form>
+              <div class="exercise-nav" id="exercise-nav">
+                <button type="button" id="previous" aria-label="Previous exercise"><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m6-6-6 6 6 6"/></svg></button>
+                <button type="button" id="next"><span id="nextlabel">Next</span><strong id="nextname"></strong><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+              </div>
             </article>
 
             <article class="panel queue-card" aria-labelledby="queuetitle">
-              <header class="card-header"><h2 id="queuetitle">Exercise order</h2><span id="exercisecount" class="eyebrow"></span></header>
+              <header class="card-header"><h2 id="queuetitle">Exercise order</h2><span id="exercisecount"></span></header>
+              <div class="session-progress" id="sessionprogress" aria-hidden="true"></div>
               <ol id="exercisequeue" class="exercise-queue"></ol>
             </article>
 
             <article class="panel today-card" aria-labelledby="todaytitle">
-              <header class="card-header"><h2 id="todaytitle">Today’s log</h2><span id="todaycount" class="eyebrow"></span></header>
+              <header class="card-header"><h2 id="todaytitle">Today’s log</h2><span id="todaycount"></span></header>
               <div id="today"></div>
             </article>
           </div>
@@ -106,8 +116,8 @@
         <header class="view-header">
           <h1 id="routinestitle" tabindex="-1">Routines</h1>
           <div class="actions">
-            <button type="button" class="primary" id="pasteplan">Paste workout plan</button>
-            <button type="button" class="secondary" id="add">New routine</button>
+            <button type="button" class="primary" id="pasteplan"><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5H6a2 2 0 0 0-2 2v13h16V7a2 2 0 0 0-2-2h-2M8 3h8v4H8zM8 12h8m-8 4h5"/></svg>Paste workout plan</button>
+            <button type="button" class="secondary" id="add"><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>New routine</button>
           </div>
         </header>
         <div id="routinelist"></div>
@@ -132,12 +142,12 @@
       </section>
 
       <section id="history" aria-labelledby="historytitle" hidden>
-        <header class="view-header"><h1 id="historytitle" tabindex="-1">History</h1></header>
+        <header class="view-header"><h1 id="historytitle" tabindex="-1">History</h1><span class="view-summary" id="historysummary"></span></header>
         <div id="historylist"></div>
       </section>
 
       <section id="records" aria-labelledby="recordstitle" hidden>
-        <header class="view-header"><h1 id="recordstitle" tabindex="-1">Records</h1></header>
+        <header class="view-header"><h1 id="recordstitle" tabindex="-1">Records</h1><span class="view-summary" id="recordsummary"></span></header>
         <div id="recordlist" class="records-grid"></div>
       </section>
       <section id="health" aria-label="Health" hidden>

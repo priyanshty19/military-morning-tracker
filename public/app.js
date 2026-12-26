@@ -9,11 +9,10 @@ let destinationAfterSignIn;
 let logMode = 'weight';
 let statusTimer;
 const day = date => new Date(date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
-$('date').textContent = day(new Date());
 function note(message = '', duration = 0) {
   clearTimeout(statusTimer);
   $('status').textContent = message;
-  if (duration) statusTimer = setTimeout(() => note(), duration);
+  statusTimer = duration ? setTimeout(() => note(), duration) : undefined;
 }
 async function request(body) {
   const res = await fetch('/api/log',body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {});
@@ -53,6 +52,7 @@ function signedOut() {
   $('sharetext').value = '';
   $('book').hidden = true;
   $('welcome').hidden = false;
+  window.scrollTo(0, 0);
 }
 function openBook({ healthEnabled = false } = {}) {
   setHealthAvailable(healthEnabled === true);
@@ -63,6 +63,7 @@ function openBook({ healthEnabled = false } = {}) {
   const destination = healthAllowed && destinationAfterSignIn ? destinationAfterSignIn : 'train';
   destinationAfterSignIn = undefined;
   tab(destination); draw(); note();
+  window.scrollTo(0, 0);
 }
 async function saveGokuWorkout(entries) {
   try {
@@ -95,7 +96,11 @@ function tab(name, focus = false, pane) {
   if ((name === 'health' || name === 'goku') && healthAllowed) openHealth(goku, pane);
   const visibleView = name === 'health' ? $(healthAllowed ? 'health-diary' : 'health-signin-panel')
     : name === 'goku' ? $(healthAllowed ? 'goku-chat' : 'goku-signin-panel') : $(name);
-  if (focus) visibleView.querySelector('h1')?.focus();
+  if (focus) {
+    if (statusTimer) note();
+    visibleView.querySelector('h1')?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
 }
 document.querySelectorAll('[data-tab]').forEach(el => el.onclick = () => tab(el.dataset.tab, true));
 $('mobilelogin').onsubmit = event => {
@@ -134,6 +139,7 @@ function chooseRoutine(id) {
   if (selected !== id) {
     selected = id;
     activeExercise = null;
+    if (statusTimer) note();
     $('setform').reset();
   }
   draw();
@@ -141,6 +147,17 @@ function chooseRoutine(id) {
 function train(routine) {
   chooseRoutine(routine.id);
   tab('train', true);
+}
+function symbol(path) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(ns, 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.classList.add('symbol');
+  const stroke = document.createElementNS(ns, 'path');
+  stroke.setAttribute('d', path);
+  icon.append(stroke);
+  return icon;
 }
 function renderRoutines() {
   const list = $('routinelist');
@@ -158,7 +175,9 @@ function renderRoutines() {
     heading.className = 'plan-heading';
     const title = document.createElement('h2');
     title.textContent = group.length > 1 ? group.length + '-day plan' : group[0].name;
-    heading.append(title, button('Share plan', event => openShare(group, event), 'secondary'));
+    const share = button('Share plan', event => openShare(group, event), 'secondary');
+    share.prepend(symbol('M12 15V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3'));
+    heading.append(title, share);
     panel.append(heading);
     for (const routine of group) {
       const count = routine.exercises.length;
@@ -170,7 +189,8 @@ function renderRoutines() {
       trainButton.setAttribute('aria-label', 'Train ' + routine.name);
       editButton.setAttribute('aria-label', 'Edit ' + routine.name);
       actions.append(trainButton, editButton);
-      entry.firstChild.append(actions);
+      trainButton.append(symbol('M4 12h16m-6-6 6 6-6 6'));
+      entry.append(actions);
       entry.firstChild.className = 'routine-title';
       panel.append(entry);
     }
@@ -208,7 +228,7 @@ $('routineform').onsubmit = event => {
     editing = undefined;
     $('routineform').hidden = true;
     chooseRoutine(id);
-    note('Routine saved.');
+    note('Routine saved.', 2400);
   });
 };
 function resetImport() {
@@ -262,7 +282,7 @@ $('saveplan').onclick = () => {
     const result = await request({action:'import-routines', ...plan, revision});
     resetImport();
     chooseRoutine(result.routineId);
-    note(plan.routines.length === 1 ? 'Routine ready.' : plan.routines.length + '-day plan ready.');
+    note(plan.routines.length === 1 ? 'Routine ready.' : plan.routines.length + '-day plan ready.', 2400);
   });
 };
 function openShare(group, event) {
@@ -316,7 +336,7 @@ function showMetrics(mode) {
   $('moreload').setAttribute('aria-label', assisted ? 'Increase assistance' : 'Increase weight');
   $('weighthint').hidden = !load;
   $('weighthint').textContent = assisted ? 'Enter the assistance setting in kg if known.' : 'Leave weight blank for bodyweight.';
-  $('logaction').textContent = completion ? 'Warm-up check-in' : timed ? 'Log a hold' : 'Log a set';
+  $('logger').dataset.mode = mode;
   if (!$('logset').disabled) $('logset').lastElementChild.textContent = logLabel();
 }
 function countDescription(count, mode) {
@@ -327,29 +347,45 @@ function countDescription(count, mode) {
 function renderQueue(routine, counts) {
   const queue = $('exercisequeue');
   queue.replaceChildren();
-  $('exercisecount').textContent = quantity(routine.exercises.length, 'exercise');
+  const progress = $('sessionprogress');
+  progress.replaceChildren();
+  let completed = 0;
+  const selectExercise = exercise => {
+    if (!exercise || activeExercise === exercise || busy) return;
+    if (statusTimer) note();
+    activeExercise = exercise;
+    $('setform').reset();
+    drawTarget(routine, counts);
+    if ($('logger').getBoundingClientRect().top < 0) {
+      $('exercisename').focus({ preventScroll: true });
+      $('logger').scrollIntoView({ block: 'start' });
+    }
+  };
+  $('exercise-nav').hidden = routine.exercises.length < 2;
+  $('previous').onclick = () => selectExercise(routine.exercises[routine.exercises.indexOf(activeExercise) - 1]);
+  $('next').onclick = () => selectExercise(routine.exercises[(routine.exercises.indexOf(activeExercise) + 1) % routine.exercises.length]);
   let workingIndex = 0;
   for (const [index, exercise] of routine.exercises.entries()) {
     const info = exerciseAt(routine, index);
     const { mode, target, warmup } = info;
     const count = counts.get(exercise) ?? 0;
     const detail = exerciseDetail(info);
-    const control = button('', () => {
-      if (activeExercise === exercise) return;
-      activeExercise = exercise;
-      $('setform').reset();
-      drawTarget(routine, counts);
-      const card = $('exercisename').closest('.log-card');
-      if (card.getBoundingClientRect().top < 0) {
-        $('exercisename').focus({ preventScroll: true });
-        card.scrollIntoView({ block: 'start' });
-      }
-    }, 'queue-button');
+    const done = count >= (target?.sets ?? 1);
+    if (done) completed++;
+    const segment = document.createElement('span');
+    if (done) segment.className = 'done';
+    else if (count) segment.className = 'started';
+    progress.append(segment);
+    const control = button('', () => selectExercise(exercise), 'queue-button');
+    control.classList.toggle('done', done);
     control.dataset.exercise = exercise;
     const rank = document.createElement('span');
     rank.className = 'queue-index';
     rank.setAttribute('aria-hidden', 'true');
-    rank.textContent = warmup ? 'W' : String(++workingIndex).padStart(2, '0');
+    if (!warmup) workingIndex++;
+    if (done) rank.append(symbol('m5 12 4 4 10-10'));
+    else if (warmup) rank.append(symbol('M14 2 4.5 14H11l-1 8 9.5-12H13l1-8z'));
+    else rank.textContent = String(workingIndex).padStart(2, '0');
     const copy = document.createElement('span');
     copy.className = 'queue-copy';
     const title = document.createElement('strong');
@@ -364,7 +400,7 @@ function renderQueue(routine, counts) {
     if (target || count) {
       const progress = document.createElement('span');
       progress.className = 'queue-count';
-      progress.textContent = target ? count + '/' + target.sets : mode === 'completion' ? 'Done' : String(count);
+      progress.textContent = target ? count + '/' + target.sets : mode === 'completion' ? 'Done' : quantity(count, mode === 'seconds' ? 'hold' : 'set');
       progress.setAttribute('aria-label', target ? count + ' of ' + quantity(target.sets, mode === 'seconds' ? 'hold' : 'set') + ' logged' : countDescription(count, mode));
       if (target && count >= target.sets) progress.classList.add('complete');
       control.append(progress);
@@ -374,6 +410,7 @@ function renderQueue(routine, counts) {
     item.append(control);
     queue.append(item);
   }
+  $('exercisecount').textContent = completed + ' of ' + routine.exercises.length + ' done';
 }
 function drawTarget(routine, counts) {
   const index = routine.exercises.indexOf(activeExercise);
@@ -382,7 +419,13 @@ function drawTarget(routine, counts) {
   showMetrics(mode);
   const count = counts.get(activeExercise) ?? 0;
   $('exercisename').textContent = activeExercise;
-  $('exerciseposition').textContent = (index + 1) + ' / ' + routine.exercises.length;
+  $('exercisename').classList.toggle('long-name', activeExercise.length >= 16);
+  $('exerciseposition').textContent = 'Exercise ' + (index + 1) + ' / ' + routine.exercises.length;
+  $('previous').disabled = index === 0;
+  const next = routine.exercises[index + 1];
+  $('nextlabel').textContent = next ? 'Next' : 'First';
+  $('nextname').textContent = next ?? routine.exercises[0];
+  $('next').setAttribute('aria-label', (next ? 'Next exercise, ' : 'Back to first exercise, ') + $('nextname').textContent);
   const detail = [exerciseDetail(info), target ? count + ' of ' + quantity(target.sets, mode === 'seconds' ? 'hold' : 'set') + ' logged' : countDescription(count, mode)].filter(Boolean);
   $('target').textContent = detail.join(' · ');
   $('target').hidden = !detail.length;
@@ -404,16 +447,22 @@ function drawTraining(routine, counts) {
   $('training').hidden = !routine;
   $('emptytrain').hidden = Boolean(routine);
   $('routinecontrol').hidden = !routine;
-  const nameParts = routine?.name.match(/^(day\s+\d+)\s*[—–:\-]\s*(.+)$/i);
+  const nameParts = routine?.name.match(/^day\s+(\d+)\s*[—–:\-]\s*(.+)$/i);
   $('sessiontitle').textContent = nameParts?.[2] ?? routine?.name ?? 'Train';
-  $('sessionday').textContent = nameParts?.[1] ?? '';
-  $('sessionday').hidden = !nameParts;
+  $('sessionday').textContent = nameParts ? 'Day ' + nameParts[1] : 'Routine';
   if (!routine) return;
   options($('routine'), state.routines.map(r => [r.id, r.name]), routine.id);
   if (!routine.exercises.includes(activeExercise)) activeExercise = routine.exercises[0];
   renderQueue(routine, counts);
   drawTarget(routine, counts);
 }
+function fitValue(field) {
+  field.classList.toggle('long-value', field.value.length > 4);
+}
+$('setform').oninput = event => fitValue(event.target);
+$('setform').onreset = () => {
+  for (const field of $('setform').querySelectorAll('.long-value')) field.classList.remove('long-value');
+};
 document.querySelectorAll('[data-adjust]').forEach(control => {
   control.onclick = () => {
     if (busy) return;
@@ -422,6 +471,7 @@ document.querySelectorAll('[data-adjust]').forEach(control => {
     if (field.disabled || (!field.value && delta < 0)) return;
     const value = Math.round(((Number(field.value) || 0) + delta) * 1000) / 1000;
     field.value = Math.min(Number(field.max), Math.max(Number(field.min), value));
+    fitValue(field);
   };
 });
 function options(el, values, value) {
@@ -434,7 +484,9 @@ function row(title, detail, value, remove) {
   strong.textContent = title; sub.textContent = detail; label.append(strong,sub); line.append(label);
   if (value) { const m = document.createElement('span'); m.className = 'measure'; m.textContent = value; line.append(m); }
   if (remove) {
-    const control = button('Remove', remove, 'quiet');
+    const control = button('', remove, 'quiet');
+    control.append(symbol('M3.5 6h17M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7'));
+    control.title = 'Remove set';
     control.setAttribute('aria-label', 'Remove set of ' + title);
     line.append(control);
   }
@@ -485,6 +537,7 @@ function recordCard(record) {
   card.className = 'panel record-card';
   const heading = document.createElement('h2');
   heading.textContent = name;
+  heading.prepend(symbol('M6 4h12v4c0 4-2 7-6 7s-6-3-6-7zM6 6H3v1c0 3 1 5 4.5 5M18 6h3v1c0 3-1 5-4.5 5M12 15v5M8 21h8'));
   card.append(heading);
   if (mode === 'seconds') {
     card.append(row('Longest hold', 'Duration', best.seconds + ' sec'));
@@ -505,6 +558,7 @@ function draw() {
   renderRoutines();
   const latest = [...state.sets].reverse();
   const today = day(new Date());
+  $('date').textContent = today;
   const counts = new Map();
   const modes = new Map(routine?.exercises.map((name, index) => [name, exerciseAt(routine, index).mode]));
   for (const id of ['today','historylist','recordlist']) $(id).replaceChildren();
@@ -516,6 +570,7 @@ function draw() {
     if (when !== lastDay) {
       const heading = document.createElement('h2');
       heading.textContent = when;
+      heading.prepend(symbol('M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 3v4m10-4v4M3 10h18'));
       historyDay = document.createElement('article');
       historyDay.className = 'panel history-day';
       historyDay.append(heading);
@@ -540,12 +595,14 @@ function draw() {
   for (const record of Array.from(records.values()).sort((a, b) => a.name.localeCompare(b.name))) {
     $('recordlist').append(recordCard(record));
   }
+  $('historysummary').textContent = latest.length ? quantity($('historylist').childElementCount, 'training day') : '';
+  $('recordsummary').textContent = records.size ? quantity(records.size, 'exercise') : '';
   const todayCount = $('today').childElementCount;
   $('todaycount').textContent = todayCount + (todayCount === 1 ? ' entry' : ' entries');
   if (!todayCount) {
     const empty = document.createElement('p');
     empty.className = 'empty-copy';
-    empty.textContent = 'Your logged sets, holds, and warm-ups will appear here.';
+    empty.append(symbol('M5 4h14v16H5zM9 9h6m-6 4h6m-6 4h3'), 'Your first entry for this routine will appear here.');
     $('today').append(empty);
   }
   if (!latest.length) {
@@ -574,7 +631,7 @@ $('setform').onsubmit = event => {
     await request({action:'set',...data,id:pendingSet.id,revision});
     pendingSet = null;
     draw();
-    note(mode === 'seconds' ? 'Hold saved.' : mode === 'completion' ? 'Warm-up complete.' : 'Set saved.', 3200);
+    note(mode === 'seconds' ? 'Hold saved.' : mode === 'completion' ? 'Warm-up complete.' : 'Set saved.', 1800);
   }, '').finally(() => {
     submit.disabled = false;
     submit.lastElementChild.textContent = logLabel();
