@@ -1,4 +1,4 @@
-import { closeHealth, openHealth, resetHealth } from './health.js';
+import { initVoice, closeHealth, openHealth, resetHealth } from './health.js';
 import { exerciseAt, formatRoutineText, formatTarget, parseRoutineText } from './routines.js';
 
 const $ = id => document.getElementById(id);
@@ -35,6 +35,7 @@ async function run(fn, pending = 'Working…') {
 }
 function setHealthAvailable(enabled) {
   healthAllowed = enabled;
+  $('goku-fab').hidden = !enabled;
   $('health-diary').hidden = !enabled;
   $('health-signin-panel').hidden = enabled;
   $('goku-chat').hidden = !enabled;
@@ -80,13 +81,15 @@ async function saveGokuWorkout(entries) {
   }
 }
 const goku = {
-  getWorkout: () => ({ routines: state?.routines || [], selected }),
+  getWorkout: () => ({ routines: state?.routines || [], selected, activeExercise: !$('train').hidden ? activeExercise : null }),
   saveWorkout: saveGokuWorkout,
   navigate(destination) {
     if (['nutrition', 'body'].includes(destination)) tab('health', true, destination);
     else if (['train', 'routines', 'history', 'records'].includes(destination)) tab(destination, true);
   }
 };
+initVoice(goku, message => note(message, 2200));
+
 function tab(name, focus = false, pane) {
   for (const el of document.querySelectorAll('[data-tab]')) {
     const active = el.dataset.tab === name;
@@ -403,7 +406,7 @@ function renderQueue(routine, counts) {
       progress.textContent = target ? count + '/' + target.sets : mode === 'completion' ? 'Done' : quantity(count, mode === 'seconds' ? 'hold' : 'set');
       progress.setAttribute('aria-label', target ? count + ' of ' + quantity(target.sets, mode === 'seconds' ? 'hold' : 'set') + ' logged' : countDescription(count, mode));
       if (target && count >= target.sets) progress.classList.add('complete');
-      control.append(progress);
+      copy.append(progress);
     }
     const item = document.createElement('li');
     item.className = 'queue-item';

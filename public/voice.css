@@ -1,0 +1,155 @@
+:root {
+  --voice-bottom: max(24px, env(safe-area-inset-bottom));
+  --voice-right: max(26px, env(safe-area-inset-right));
+}
+#goku-fab {
+  position: fixed;
+  z-index: 4;
+  right: var(--voice-right);
+  bottom: var(--voice-bottom);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 19px 0 16px;
+  min-height: 54px;
+  border-radius: 30px;
+  background: var(--ink);
+  color: white;
+  font-size: .98rem;
+  box-shadow: 0 0 0 2px #fff, 0 4px 8px #111B301A, 0 9px 22px #111B3030;
+}
+#goku-fab svg { color: var(--lime); width: 22px; height: 22px; }
+#goku-fab:active:enabled { opacity: 1; background: #233961; }
+#book:has(#goku-fab:not([hidden])) .app-main { padding-bottom: calc(var(--voice-bottom) + 76px); }
+#book:has(#goku-fab:not([hidden])) ~ #status { right: calc(var(--voice-right) + 122px); }
+html:has(#goku-fab:not([hidden])) { scroll-padding-bottom: calc(var(--voice-bottom) + 72px); }
+html.voice-open #goku-fab { visibility: hidden; }
+html.voice-open, html.voice-open body { overflow: hidden; overscroll-behavior: none; }
+#voice-sheet {
+  --health-gap: 14px;
+  --gutter: 20px;
+  position: fixed;
+  inset: auto var(--voice-right) 24px auto;
+  margin: 0;
+  padding: 0;
+  width: min(460px, 95vw);
+  max-width: 100vw;
+  max-height: calc(100dvh - max(48px, env(safe-area-inset-top) + 32px));
+  border: 0;
+  border-radius: 24px;
+  background: var(--white);
+  overscroll-behavior: contain;
+  scroll-padding-block: 72px 16px;
+}
+#voice-sheet::backdrop { background: #09102580; }
+.voice-header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px calc(var(--gutter) - 8px) 10px var(--gutter);
+  background: var(--white);
+  border-bottom: 1px solid var(--line);
+}
+.voice-header > svg {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--accent);
+  padding: 6px;
+  color: white;
+}
+.voice-header h2 { margin: 0; padding: 0; font: 700 1.8rem/1 var(--heading); letter-spacing: -.02em; }
+#voice-close { margin-left: auto; width: 44px; padding: 0; justify-content: center; }
+#voice-close svg { width: 22px; height: 22px; }
+.voice-content { padding: 16px var(--gutter) var(--gutter); }
+.voice-screen {
+  display: grid;
+  justify-items: center;
+  padding: 24px 18px 18px;
+  color: white;
+  background: linear-gradient(125deg, #2B59F2, #1D45D6);
+  border-radius: 18px;
+  text-align: center;
+}
+#voice-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: .91rem;
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .03em;
+  margin-bottom: 8px;
+}
+#voice-time::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--lime); }
+#voice-prompt { font: 700 2.6rem/1.06 var(--heading); }
+#voice-context { font-size: .9rem; margin-top: 10px; overflow-wrap: anywhere; max-width: 100%; }
+#voice-stop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 25px;
+  font-size: 1rem;
+  background: var(--lime);
+  color: var(--ink);
+}
+#voice-type { display: flex; margin: 6px auto 0; color: var(--accent); }
+#voice-text { display: block; resize: vertical; margin-top: 6px; background: var(--wash); }
+.voice-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#voice-again { color: var(--accent); padding: 0 4px; font-size: .86rem; }
+#voice-drafts .health-review { margin: 12px 0 16px; }
+#voice-drafts .health-cards { grid-template-columns: minmax(0, 1fr); }
+#voice-drafts .health-draft-card { padding: 14px; border-radius: 16px; }
+#voice-drafts .health-editor-actions { display: grid; grid-template-columns: auto 1fr; gap: 7px; }
+#voice-drafts .health-editor-actions button { padding-inline: 10px; min-height: 48px; }
+#voice-drafts .health-draft-title button { font-size: .8rem; padding: 0 10px; }
+#voice-drafts .health-form-grid label { margin-top: 0; }
+#voice-drafts label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+#voice-drafts label + label { margin-top: 8px; }
+#voice-drafts input, #voice-drafts select { min-width: 0; }
+#voice-privacy { text-align: center; margin: 10px auto 0; max-width: 380px; font-size: .77rem; line-height: 1.45; }
+#voice-status { margin-block: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  :root {
+    --voice-bottom: calc(var(--dock-size) + 14px + env(safe-area-inset-bottom));
+    --voice-right: max(17px, env(safe-area-inset-right));
+  }
+  #goku-fab { min-height: 50px; padding: 0 16px 0 13px; font-size: .92rem; gap: 7px; }
+  #goku-fab svg { width: 20px; height: 20px; }
+  #book:has(#goku-fab:not([hidden])) ~ #status {
+    bottom: var(--voice-bottom);
+    right: auto;
+    max-width: calc(100% - var(--voice-right) - 132px);
+  }
+  #voice-sheet {
+    --gutter: 16px;
+    inset: auto 0 0;
+    margin-inline: auto;
+    width: min(100%, 510px);
+    border-radius: 24px 24px 0 0;
+    max-height: calc(100dvh - max(20px, env(safe-area-inset-top)));
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+@media (max-width: 370px) {
+  #voice-sheet { --gutter: 12px; }
+  #voice-drafts .health-editor-actions button, #voice-review { font-size: .79rem; padding-inline: 8px; }
+  #voice-again { gap: 3px; font-size: .81rem; }
+}
+@media (max-height: 500px) {
+  .voice-header { padding-block: 3px; }
+  .voice-content { padding-top: 10px; padding-bottom: 8px; }
+  .voice-screen { padding: 10px 14px; }
+  #voice-prompt { font-size: 1.9rem; }
+  #voice-time { margin-bottom: 3px; }
+  #voice-context { margin-top: 3px; }
+  #voice-stop { margin-top: 9px; min-height: 44px; }
+  #voice-type, #voice-privacy { margin-top: 2px; }
+}

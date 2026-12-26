@@ -411,7 +411,7 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--line); }
 .queue-item + .queue-item { margin-top: 2px; }
 .queue-button {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-columns: 34px minmax(0, 1fr);
   width: 100%;
   min-height: 61px;
   align-items: center;
@@ -430,10 +430,10 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--line); }
   background: var(--wash);
   font: 650 .79rem/1 var(--mono);
 }
-.queue-copy { min-width: 0; }
+.queue-copy { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr) auto; align-items: center; column-gap: 8px; }
 .queue-copy > strong { display: block; overflow-wrap: anywhere; font-size: .94rem; font-weight: 670; letter-spacing: -.01em; }
-.queue-copy > small { margin-top: 4px; font-size: .79rem; font-weight: 450; }
-.queue-count { color: var(--muted); font: 600 .8rem/1 var(--body); font-variant-numeric: tabular-nums; }
+.queue-copy > small { grid-column: 1; margin-top: 4px; font-size: .79rem; font-weight: 450; }
+.queue-count { grid-column: 2; grid-row: 1 / 3; color: var(--muted); font: 600 .8rem/1 var(--body); font-variant-numeric: tabular-nums; }
 .queue-button[aria-current="true"] { background: var(--accent-wash); color: #173FC0; }
 .queue-button[aria-current="true"] .queue-index { background: var(--accent); color: var(--white); }
 .queue-button.done .queue-index { background: #DBF6EC; color: var(--success); }
@@ -717,6 +717,12 @@ dialog .close-dialog { float: right; width: auto; margin: 0 0 13px 10px; }
   .exercise-nav { margin-top: 6px; margin-bottom: -13px; }
   .queue-card { padding: 14px; }
   .session-progress { margin-block: 13px; }
+  /* Keep counts by the target, clear of the microphone. */
+  .queue-copy { display: block; }
+  .queue-copy > strong { margin-bottom: 2px; }
+  .queue-copy > small { display: inline; margin: 0; }
+  .queue-copy small + .queue-count::before { content: " · "; }
+  .queue-count { font-size: .78rem; color: var(--accent); }
   .today-card .card-header { margin-bottom: 12px; }
   .records-grid { grid-template-columns: minmax(0, 1fr); }
   .auth-layout { grid-template-columns: minmax(0,1fr); gap: 0; min-height: auto; }

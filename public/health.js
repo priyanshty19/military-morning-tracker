@@ -1,3 +1,4 @@
+import { createVoiceSheet, recordNote } from './voice.js';
 import { bmi, cmFrom, indiaDate, kgFrom, mealTotal } from './health-data.js';
 import { estimateKatori } from './health-nutrition.js';
 import { exerciseAt, formatRoutineText, parseRoutineText } from './routines.js';
@@ -11,9 +12,9 @@ const DRAFT_TEMPLATE = {
 };
 
 let root, db, revision, date, today, aiAvailable, generation = 0;
-let app;
-let selectedPane = 'nutrition', busy = false, photo, recording, timer;
-let captureRequest = 0, fieldOrdinal = 0;
+let app, voice;
+let selectedPane = 'nutrition', busy = false, photo, recording;
+let fieldOrdinal = 0;
 const $ = selector => root?.querySelector(selector);
 const precise = (number, digits = 1) => Number(number).toLocaleString('en-IN', { maximumFractionDigits: digits });
 const dayLabel = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-IN', {
@@ -123,13 +124,13 @@ function status(message = '', error = false) {
   }
 }
 
-async function api(path, body) {
+async function api(path, body, signal) {
   const multipart = body instanceof FormData;
   const response = await fetch(path, body ? {
-    method: 'POST',
+    method: 'POST', signal,
     headers: multipart ? {} : { 'Content-Type': 'application/json' },
     body: multipart ? body : JSON.stringify(body)
-  } : {});
+  } : { signal });
   let result;
   try { result = await response.json(); } catch { result = {}; }
   if (!response.ok) {
@@ -141,22 +142,31 @@ async function api(path, body) {
 function setBusy(value) {
   busy = value;
   for (const control of root.querySelectorAll('[data-health-send], [data-health-commit], [data-health-adult], [data-health-pick]')) {
-    control.disabled = value || !db || (control.matches('[data-health-pick]') && !aiAvailable);
+    control.disabled = value || (!db && !control.closest('#voice-sheet')) || (control.matches('[data-health-pick]') && !aiAvailable);
   }
   $('[data-health-record]').disabled = value || !aiAvailable;
+  $('#goku-fab').disabled = value || Boolean(recording);
 }
 
 async function work(task) {
   if (busy) return;
   const current = generation;
+  const inSheet = $('#voice-sheet').open;
   setBusy(true);
-  status();
+  if (inSheet) voice.setSaving(true);
+  else status();
   try {
     await task(current);
   } catch (error) {
-    if (current === generation) status(error.message, true);
+    if (current === generation) {
+      if (inSheet) voice.error(error.message);
+      else status(error.message, true);
+    }
   } finally {
-    if (current === generation) setBusy(false);
+    if (current === generation) {
+      if (inSheet) voice.setSaving(false);
+      setBusy(false);
+    }
   }
 }
 
@@ -280,22 +290,13 @@ async function draft(event) {
     $('#health-message').value = '';
     attachment(null);
     const drafts = $('[data-health-drafts]');
-    drafts.replaceChildren();
-    const entries = (result.entries || []).filter(entry => Object.hasOwn(DRAFT_TEMPLATE, entry.type) ||
-      entry.type === 'set' || (entry.type === 'import-routines' && entry.routines?.length));
+    const entries = validDrafts(result.entries);
+    if (!entries.length) drafts.replaceChildren();
     const pending = entries.length ? 'Review the entries below before saving.' : 'Tell me what to log or which screen to open.';
     const reply = [result.answer, result.question].filter(Boolean).join(' ') || pending;
     showConversation(text || 'Meal photo', reply, result.navigate);
     if (entries.length) {
-      const workout = entries.filter(entry => ['set', 'import-routines'].includes(entry.type));
-      const health = entries.filter(entry => !workout.includes(entry));
-      if (health.length && workout.length) drafts.append(caption('p','Health and workout entries are saved separately.','goku-draft-note'));
-      for (const [group, rows] of [['health',health],['workout',workout]]) {
-        if (!rows.length) continue;
-        const holder = document.createElement('div');
-        drafts.append(holder);
-        renderEditor(holder, rows.map(entry => ({ ...entry, id: crypto.randomUUID() })), group);
-      }
+      renderGroups(drafts, entries);
       const first = drafts.querySelector('h3');
       if (first && !$('#goku').hidden) {
         first.focus({ preventScroll: true });
@@ -308,95 +309,116 @@ async function draft(event) {
   });
 }
 
+function validDrafts(entries) {
+  return (entries || []).filter(entry => Object.hasOwn(DRAFT_TEMPLATE, entry.type) ||
+    entry.type === 'set' || (entry.type === 'import-routines' && entry.routines?.length));
+}
+
+function renderGroups(drafts, entries, onClear) {
+  drafts.replaceChildren();
+  const workout = entries.filter(entry => ['set', 'import-routines'].includes(entry.type));
+  const health = entries.filter(entry => !workout.includes(entry));
+  if (health.length && workout.length) drafts.append(caption('p', 'Health and workout entries are saved separately.', 'goku-draft-note'));
+  for (const [group, rows] of [['health', health], ['workout', workout]]) {
+    if (!rows.length) continue;
+    const holder = document.createElement('div');
+    drafts.append(holder);
+    renderEditor(holder, rows.map(entry => ({ ...entry, id: crypto.randomUUID() })), group, onClear);
+  }
+}
+
+async function transcribe(blob, signal) {
+  const result = await api('/api/health-draft', draftFormData('', null, blob), signal);
+  const text = result.transcript?.trim();
+  if (!text) throw new Error('No speech detected. Try again or type your message.');
+  return text;
+}
+
+export function initVoice(actions, notify) {
+  voice = createVoiceSheet({
+    context() {
+      app = actions;
+      if (!root) mount();
+      const { routines, selected, activeExercise } = actions.getWorkout();
+      const routine = routines.find(r => r.id === selected);
+      const index = routine?.exercises.indexOf(activeExercise);
+      if (!(index >= 0)) return null;
+      return { name: activeExercise, mode: exerciseAt(routine, index).mode, routine: selected };
+    },
+    available: () => !db || aiAvailable,
+    transcribe,
+    async interpret(text, signal) {
+      const result = await api('/api/health-draft', draftFormData(text), signal);
+      if (signal.aborted) return;
+      result.entries = validDrafts(result.entries);
+      // Only diary cards need the diary and its current revision. Don't fetch
+      // it on a microphone tap or make a workout wait for another service.
+      if (!db && result.entries.some(entry => Object.hasOwn(DRAFT_TEMPLATE, entry.type))) {
+        const data = await api('/api/health', null, signal);
+        if (signal.aborted) return;
+        acceptState(data);
+        setBusy(false);
+      }
+      return result;
+    },
+    render: renderGroups,
+    notify
+  });
+}
+
 function voiceControl(control, active) {
   control.title = active ? 'Stop recording' : 'Record voice';
   control.setAttribute('aria-label', control.title);
   control.classList.toggle('is-recording', active);
+  control.disabled = busy || !aiAvailable;
+  $('#goku-fab').disabled = active || busy;
   $('[data-health-send]').disabled = active || busy || !db;
   for (const pick of root.querySelectorAll('[data-health-pick]')) pick.disabled = active || busy || !aiAvailable;
 }
 
-function stopRecording() {
-  if (recording?.recorder.state === 'recording') recording.recorder.stop();
-}
-
 export function closeHealth() {
-  captureRequest += 1;
   if (!recording) return;
-  const active = recording;
+  recording.controller.abort();
   recording = null;
-  clearTimeout(timer);
-  if (active.recorder.state === 'recording') active.recorder.stop();
-  active.stream.getTracks().forEach(track => track.stop());
-  const control = $('[data-health-record]');
-  if (control) voiceControl(control, false);
+  voiceControl($('[data-health-record]'), false);
   status();
 }
 
 async function captureVoice() {
   const control = $('[data-health-record]');
-  if (recording) return stopRecording();
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-    status('Voice recording is unavailable. Type your message instead.', true);
-    return;
-  }
-  const current = generation;
-  const request = ++captureRequest;
+  if (recording) return recording.stop?.();
+  const capture = { controller: new AbortController() };
+  const { signal } = capture.controller;
+  recording = capture;
+  voiceControl(control, true);
   control.disabled = true;
-  let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    if (current !== generation || request !== captureRequest) {
-      stream.getTracks().forEach(track => track.stop());
-      return;
-    }
-    const mimeType = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
-      .find(type => MediaRecorder.isTypeSupported(type));
-    if (!mimeType) throw new Error('Unsupported recording format');
-    const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64000 });
-    recording = { recorder, stream };
-    const chunks = [];
-    recorder.addEventListener('dataavailable', event => { if (event.data.size) chunks.push(event.data); });
-    recorder.addEventListener('error', () => {
-      if (current === generation) status('The microphone stopped recording. Type your message instead.', true);
-      stopRecording();
-    }, { once: true });
-    recorder.addEventListener('stop', async () => {
-      stream.getTracks().forEach(track => track.stop());
-      if (current !== generation || recording?.recorder !== recorder) return;
-      clearTimeout(timer);
+    const clip = await recordNote(signal, stop => {
+      capture.stop = stop;
+      control.disabled = false;
+      status('Recording voice note for up to 30 seconds.');
+    });
+    if (!clip || signal.aborted) return;
+    control.disabled = true;
+    status('Transcribing voice note…');
+    const text = await transcribe(clip, signal);
+    if (signal.aborted) return;
+    const input = $('#health-message');
+    input.value = [input.value.trim(), text].filter(Boolean).join('\n').slice(0, 2000);
+    input.focus();
+    status('Review the transcript, then send it for a draft.');
+  } catch (error) {
+    if (!signal.aborted) status(error.message, true);
+  } finally {
+    if (recording === capture) {
       recording = null;
       voiceControl(control, false);
-      const blob = new Blob(chunks, { type: recorder.mimeType });
-      if (!blob.size || blob.size > CAPTURE_BYTES) {
-        status('The recording could not be read. Try a shorter recording or type your message.', true);
-        return;
-      }
-      await work(async activeGeneration => {
-        status('Transcribing voice note…');
-        const result = await api('/api/health-draft', draftFormData('', null, blob));
-        if (generation !== activeGeneration) return;
-        if (!result.transcript?.trim()) throw new Error('No speech was detected. Try again or type your message.');
-        const input = $('#health-message');
-        input.value = [input.value.trim(), result.transcript.trim()].filter(Boolean).join('\n').slice(0, 2000);
-        input.focus();
-        status('Review the transcript, then send it for a draft.');
-      });
-    }, { once: true });
-    recorder.start();
-    voiceControl(control, true);
-    status('Recording voice note for up to 30 seconds.');
-    timer = setTimeout(stopRecording, 30_000);
-  } catch {
-    stream?.getTracks().forEach(track => track.stop());
-    if (current === generation && request === captureRequest) {
-      recording = null;
-      status('Microphone access is unavailable. Type your message instead.', true);
     }
-  } finally {
-    if (current === generation) control.disabled = false;
   }
 }
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) closeHealth(); });
+window.addEventListener('pagehide', closeHealth);
 
 function field(container, labelText, config) {
   const label = document.createElement('label');
@@ -562,14 +584,19 @@ function routineFields(container, entry) {
   };
 }
 
-function renderEditor(target, entries, group) {
+function renderEditor(target, entries, group, onClear) {
   const review = Boolean(group);
   target.replaceChildren();
-  function clear() {
-    if (!review) return target.replaceChildren();
-    target.remove();
-    const drafts = $('[data-health-drafts]');
-    if (drafts.childElementCount === 1) drafts.querySelector('.goku-draft-note')?.remove();
+  function clear(savedMessage = '') {
+    if (review) {
+      const drafts = target.parentElement;
+      target.remove();
+      if (drafts.childElementCount === 1) drafts.querySelector('.goku-draft-note')?.remove();
+      if (onClear) return onClear(savedMessage, drafts.childElementCount > 0);
+    } else {
+      target.replaceChildren();
+    }
+    if (savedMessage) status(savedMessage);
   }
   const form = document.createElement('form');
   form.className = review ? 'health-review' : 'panel health-editor';
@@ -615,7 +642,7 @@ function renderEditor(target, entries, group) {
   const submit = caption('button', review ? (group === 'workout' ? 'Save workout entries' : 'Save health entries') : 'Save entry');
   submit.type = 'submit';
   submit.dataset.healthCommit = '';
-  actions.append(button(review ? 'Discard draft' : 'Cancel', clear, true), submit);
+  actions.append(button(review ? 'Discard draft' : 'Cancel', () => clear(), true), submit);
   form.append(actions);
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -625,11 +652,9 @@ function renderEditor(target, entries, group) {
         const current = generation;
         await app.saveWorkout(confirmed);
         if (current !== generation) return;
-        clear();
-        status('Workout entries saved.');
+        clear('Workout entries saved.');
       } else if (await save(confirmed)) {
-        clear();
-        status(review ? 'Health entries saved.' : 'Entry saved.');
+        clear(review ? 'Health entries saved.' : 'Entry saved.');
       }
     });
   });
@@ -829,7 +854,9 @@ export function openHealth(actions, view) {
 
 export function resetHealth() {
   generation += 1;
+  voice?.reset();
   closeHealth();
+  document.getElementById('goku-fab').disabled = false;
   if (root) {
     $('#health-diary').replaceChildren();
     $('#goku-chat').replaceChildren();

@@ -154,7 +154,7 @@ async function transcribe(audio) {
   const form = new FormData();
   form.append('file', new Blob([bytes], { type: mime }), 'voice.' + format.suffix);
   form.append('model', 'whisper-large-v3-turbo');
-  form.append('prompt', 'Short food diary notes. Common dish spellings: roti, rotis, chapati, dal, dal tadka, rice, sabzi, paneer, idli, dosa, poha, rajma, chole, biryani, curd.');
+  form.append('prompt', 'Workout sets and food diary notes. Reps, sets, kg, seconds, leg press, dead hangs, assisted pull-ups, incline Smith press, machine row. Common dish spellings: roti, rotis, chapati, dal, dal tadka, rice, sabzi, paneer, idli, dosa, poha, rajma, chole, biryani, curd.');
   form.append('temperature', '0');
   const result = await groq('audio/transcriptions', form, false);
   const transcript = typeof result.text === 'string' ? result.text.trim().slice(0, maxText) : '';
