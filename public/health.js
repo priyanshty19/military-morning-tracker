@@ -1,4 +1,5 @@
-import { createVoiceSheet, recordNote } from './voice.js';
+import { createVoiceSheet } from './voice.js';
+import { recordNote } from './microphone.js';
 import { bmi, cmFrom, indiaDate, kgFrom, mealTotal } from './health-data.js';
 import { estimateKatori } from './health-nutrition.js';
 import { exerciseAt, formatRoutineText, parseRoutineText } from './routines.js';
@@ -316,6 +317,7 @@ function validDrafts(entries) {
 
 function renderGroups(drafts, entries, onClear) {
   drafts.replaceChildren();
+  const groups = [];
   const workout = entries.filter(entry => ['set', 'import-routines'].includes(entry.type));
   const health = entries.filter(entry => !workout.includes(entry));
   if (health.length && workout.length) drafts.append(caption('p', 'Health and workout entries are saved separately.', 'goku-draft-note'));
@@ -323,13 +325,18 @@ function renderGroups(drafts, entries, onClear) {
     if (!rows.length) continue;
     const holder = document.createElement('div');
     drafts.append(holder);
-    renderEditor(holder, rows.map(entry => ({ ...entry, id: crypto.randomUUID() })), group, onClear);
+    const form = renderEditor(holder, rows.map(entry => ({ ...entry, id: crypto.randomUUID() })), group, onClear);
+    groups.push({ form, rows });
   }
+  return groups;
 }
 
-async function transcribe(blob, signal) {
-  const result = await api('/api/health-draft', draftFormData('', null, blob), signal);
+async function transcribe(blob, signal, confirmation = false) {
+  const data = draftFormData('', null, blob);
+  if (confirmation) data.append('confirmation', '1');
+  const result = await api('/api/health-draft', data, signal);
   const text = result.transcript?.trim();
+  if (confirmation) return text || '';
   if (!text) throw new Error('No speech detected. Try again or type your message.');
   return text;
 }
@@ -393,10 +400,10 @@ async function captureVoice() {
   voiceControl(control, true);
   control.disabled = true;
   try {
-    const clip = await recordNote(signal, stop => {
+    const clip = await recordNote(signal, (stop, automatic) => {
       capture.stop = stop;
       control.disabled = false;
-      status('Recording voice note for up to 30 seconds.');
+      status(automatic ? 'Listening. Pause to finish your note.' : 'Recording for up to 30 seconds. Tap Stop when finished.');
     });
     if (!clip || signal.aborted) return;
     control.disabled = true;
@@ -660,6 +667,7 @@ function renderEditor(target, entries, group, onClear) {
   });
   target.append(form);
   if (!review) heading.focus();
+  return form;
 }
 
 function manual(type, entry) {

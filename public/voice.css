@@ -153,3 +153,45 @@ html.voice-open, html.voice-open body { overflow: hidden; overscroll-behavior: n
   #voice-stop { margin-top: 9px; min-height: 44px; }
   #voice-type, #voice-privacy { margin-top: 2px; }
 }
+
+/* Hands-free capture and explicit spoken approval */
+#voice-hint { margin-top: 4px; color: #E8EEFF; font-size: .82rem; }
+#voice-sheet[data-phase="waiting"] #voice-prompt { font-size: 2.15rem; }
+#voice-sheet[data-phase="waiting"] #voice-stop { display: none; }
+#voice-confirm {
+  background: var(--ink);
+  padding: 12px 17px 18px;
+  border-radius: 17px;
+  color: var(--white);
+  margin-bottom: 14px;
+}
+.confirm-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+#confirm-stage { color: var(--lime); font-size: .85rem; font-weight: 670; }
+#confirm-manual { padding: 0 6px; font-size: .81rem; color: white; background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+#confirm-manual:focus-visible { outline-color: var(--lime); }
+#confirm-summary { font-size: 1.08rem; font-weight: 600; line-height: 1.38; overflow-wrap: anywhere; }
+#confirm-instruction { color: #E5E9F6; font-size: .89rem; margin-top: 8px; }
+#confirm-instruction strong { color: var(--lime); }
+#repeat-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  color: var(--ink);
+  background: var(--wash);
+  border-radius: 14px;
+  font-size: .9rem;
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+#repeat-label small { margin-top: 2px; font-size: .76rem; font-weight: 450; }
+#voice-repeat { width: 21px; height: 21px; min-height: 0; accent-color: var(--accent); flex: none; margin: 0; }
+#voice-sheet[data-phase="confirming"] #confirm-stage::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}

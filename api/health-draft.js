@@ -96,8 +96,8 @@ async function parseInput(req) {
   } catch {
     throw healthError(400, 'This upload could not be read. Try again or type the details.');
   }
-  if ([...form.keys()].some(key => !['text', 'photo', 'audio', 'routine'].includes(key)) ||
-      ['text', 'photo', 'audio', 'routine'].some(key => form.getAll(key).length > 1)) {
+  const fields = ['text', 'photo', 'audio', 'routine', 'confirmation'];
+  if ([...form.keys()].some(key => !fields.includes(key)) || fields.some(key => form.getAll(key).length > 1)) {
     throw healthError(400, 'Send one message at a time.');
   }
   const text = form.get('text') ?? '';
@@ -114,7 +114,11 @@ async function parseInput(req) {
     throw healthError(400, 'Send the voice note separately so you can review its transcript.');
   }
   if (!audio && !photo && !text.trim()) throw healthError(400, 'Type a message, take a photo, or record a voice note.');
-  return { text: text.trim(), photo, audio, routine };
+  const confirmation = form.has('confirmation');
+  if (confirmation && (form.get('confirmation') !== '1' || !audio || text || photo || routine || audio.size > 600000)) {
+    throw healthError(400, 'Send a short voice reply on its own.');
+  }
+  return { text: text.trim(), photo, audio, routine, confirmation };
 }
 
 async function groq(path, body, json) {
@@ -143,7 +147,7 @@ const audioFormats = {
   'video/webm': { suffix: 'webm', verify: b => b.subarray(0, 4).toString('hex') === '1a45dfa3' }
 };
 
-async function transcribe(audio) {
+async function transcribe(audio, confirmation) {
   const mime = audio?.type?.toLowerCase().split(';')[0];
   const format = audioFormats[mime];
   if (!format || audio.size < 16 || audio.size > 2_500_000) {
@@ -154,10 +158,22 @@ async function transcribe(audio) {
   const form = new FormData();
   form.append('file', new Blob([bytes], { type: mime }), 'voice.' + format.suffix);
   form.append('model', 'whisper-large-v3-turbo');
-  form.append('prompt', 'Workout sets and food diary notes. Reps, sets, kg, seconds, leg press, dead hangs, assisted pull-ups, incline Smith press, machine row. Common dish spellings: roti, rotis, chapati, dal, dal tadka, rice, sabzi, paneer, idli, dosa, poha, rajma, chole, biryani, curd.');
+  // Don't put the expected response in Whisper's prompt. A confirmation
+  // is a separate English utterance, never part of the original note.
+  if (confirmation) {
+    form.append('language', 'en');
+    form.append('response_format', 'verbose_json');
+  } else form.append('prompt', 'Workout sets and food diary notes. Reps, sets, kg, seconds, leg press, dead hangs, assisted pull-ups, incline Smith press, machine row. Common dish spellings: roti, rotis, chapati, dal, dal tadka, rice, sabzi, paneer, idli, dosa, poha, rajma, chole, biryani, curd.');
   form.append('temperature', '0');
   const result = await groq('audio/transcriptions', form, false);
   const transcript = typeof result.text === 'string' ? result.text.trim().slice(0, maxText) : '';
+  if (confirmation) {
+    const segments = result.segments;
+    const clear = Array.isArray(segments) && segments.length === 1 &&
+      Number.isFinite(segments[0]?.no_speech_prob) && segments[0].no_speech_prob < .45 &&
+      Number.isFinite(segments[0]?.avg_logprob) && segments[0].avg_logprob >= -.65;
+    if (!clear || !/^(yes|no)[.!]?$/i.test(transcript)) return '';
+  }
   if (!transcript) throw healthError(422, 'No speech was detected. Try again or type the details.');
   return transcript;
 }
@@ -343,11 +359,11 @@ export default async function handler(req, res) {
   }
   if (!requireHealthSession(req, res)) return;
   try {
-    const { text, photo, audio, routine } = await parseInput(req);
+    const { text, photo, audio, routine, confirmation } = await parseInput(req);
     const result = { entries: [], transcript: null, question: null, answer: null, navigate: null };
     if (audio) {
       if (!healthAIAvailable()) throw healthError(503, 'Voice analysis is unavailable. Type or use keyboard dictation instead.');
-      result.transcript = await transcribe(audio);
+      result.transcript = await transcribe(audio, confirmation);
     } else if (photo) {
       if (!healthAIAvailable()) throw healthError(503, 'Photo analysis is unavailable. Add the foods and portions by typing.');
       const suggestions = await makeSuggestions(text.slice(0, maxText), photo);
@@ -371,6 +387,18 @@ export default async function handler(req, res) {
       if (summary) return res.status(200).json({ ...result, ...summary });
       const manualHealth = fallbackEntries(text);
       const manualWorkout = fallbackWorkout(text, workout, routine);
+      // Common voice shortcuts already match a validated set exactly. Skip
+      // a model round trip and keep the routine out of the text prompt.
+      const [set] = manualWorkout.entries;
+      if (set && set.routine === routine && manualWorkout.entries.length === 1 &&
+          !manualWorkout.errors.length && !manualHealth.length) {
+        const load = set.mode === 'assisted' && set.assistanceKg != null
+          ? ' at ' + set.assistanceKg + ' kg assistance' : set.kg != null ? ' at ' + set.kg + ' kg' : '';
+        const exact = set.mode === 'seconds' ? 'I held ' + set.exercise + ' ' + set.seconds + ' seconds'
+          : set.mode === 'completion' ? 'I completed ' + set.exercise
+          : 'I did ' + set.exercise + ' ' + set.reps + ' reps' + load;
+        if (text === exact) return res.status(200).json({ ...result, entries: [set] });
+      }
       const mentionsWorkout = workoutMentioned(text, workout);
       let matched = [], errors = [];
       let health = manualHealth;
